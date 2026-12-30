@@ -222,6 +222,29 @@ body.signed #keys,body.signed #bar,body.signed #time,body.signed footer{visibili
 #sign.pic #signpane::before,#sign.pic #signpane::after{display:none}
 #sign.pic #signpane:has(#signwords:empty){display:none}
 #signdot{position:absolute;right:20px;top:20px;width:24px;height:24px;border-radius:50%;background:#ffd60a;border:3px solid rgba(0,0,0,.45)}
+/* Your Mac is locked: grey keys without names, and only the time and the weather in the panel. */
+#locked{display:none;width:100%;justify-content:space-between;align-items:center;padding:0 14px;white-space:nowrap}
+#locked div{display:flex;flex-direction:column}
+#locked div:last-child{align-items:flex-end}
+#locked em{font-style:normal;font-size:74px;font-weight:500;letter-spacing:-.045em;line-height:1;font-variant-numeric:tabular-nums}
+#locked small{font-size:28px;font-weight:600;letter-spacing:0;margin-left:7px}
+#locked b{font-size:25px;font-weight:500;letter-spacing:-.02em;line-height:1.2}
+html:not([data-look=light]) #locked{text-shadow:0 1px 6px rgba(0,0,0,.45)}
+.locked #locked{display:flex}
+.locked footer>:not(#locked){display:none!important}
+.locked #bar,.locked #time{visibility:hidden}
+.locked.off button{opacity:1}
+.locked #keys b{opacity:0;transition:opacity .3s}
+.locked #keys .disc{transition:background-color .5s}
+.locked #keys svg{transition:transform .4s}
+.locked #keys #audio{--c:#6e6e73}.locked #keys #yes{--c:#86868b}.locked #keys #no{--c:#58585c}.locked #keys #stop{--c:#2c2c2e}
+[data-look=glass] .locked #keys .disc{-webkit-backdrop-filter:var(--lens) grayscale(1);backdrop-filter:var(--lens) grayscale(1)}
+[data-look=glass] .locked #keys svg{transform:translateY(21px)}
+[data-look=glass] .locked #keys #audio{--c:rgba(112,112,112,.66)}[data-look=glass] .locked #keys #yes{--c:rgba(132,132,132,.74)}[data-look=glass] .locked #keys #no{--c:rgba(88,88,88,.78)}[data-look=glass] .locked #keys #stop{--c:rgba(22,22,22,.7)}
+[data-photo][data-look=glass] .locked #keys .disc{-webkit-backdrop-filter:blur(12px) grayscale(1);backdrop-filter:blur(12px) grayscale(1)}
+[data-photo][data-look=glass] .locked #keys #audio{--c:rgba(100,100,100,.84)}[data-photo][data-look=glass] .locked #keys #yes{--c:rgba(116,116,116,.86)}[data-photo][data-look=glass] .locked #keys #no{--c:rgba(78,78,78,.88)}
+[data-look=light] .locked #keys .disc{transform:translateY(24px)}
+[data-look=lock] .locked #keys b{display:none}
 </style>
 <body class="off">
 <div id="sign" hidden><img id="signpic" alt=""><div id="signpane"><div id="signwords"></div><div id="signfoot"><svg id="signicon" viewBox="0 0 24 24"><path/></svg><span id="signsub"></span></div></div><i id="signdot" hidden></i></div>
@@ -234,7 +257,7 @@ body.signed #keys,body.signed #bar,body.signed #time,body.signed footer{visibili
 </div>
 <div id="bar"><b></b><i></i></div>
 <div id="time"><span id="t0"></span><span id="t1"></span><div id="mid"><i></i><i></i><b id="note" role="status"></b></div></div>
-<footer id="footer"><div id="apps"></div><div id="who"><div id="cover"><svg viewBox="0 0 24 24"><path fill="#fff" d="M9 4.6l11-2.3v13.2a3.2 3.2 0 1 1-2-3V6.7L11 8.2v9.6a3.2 3.2 0 1 1-2-3z"/></svg><img id="art" alt="" hidden><img id="badge" alt="" hidden></div><img id="face" alt="" hidden><div id="app"><span id="name">No Mac</span><small id="how" role="status">Open The AiThing on your Mac</small></div></div><div id="say"></div><div id="tunes"><button id="m_prev" aria-label="Previous"><svg viewBox="0 0 24 24"><path class="solid" d="M12 5.2v13.6L3 12zM21 5.2v13.6L12 12z"/></svg></button><button id="m_play" aria-label="Play or pause"><svg viewBox="0 0 24 24"><path class="solid" id="glyph" d=""/></svg></button><button id="m_next" aria-label="Next"><svg viewBox="0 0 24 24"><path class="solid" d="M12 5.2v13.6L21 12zM3 5.2v13.6L12 12z"/></svg></button></div></footer>
+<footer id="footer"><div id="locked"><div><em id="clock"></em><b id="date"></b></div><div><em id="deg"></em><b id="outside"></b></div></div><div id="apps"></div><div id="who"><div id="cover"><svg viewBox="0 0 24 24"><path fill="#fff" d="M9 4.6l11-2.3v13.2a3.2 3.2 0 1 1-2-3V6.7L11 8.2v9.6a3.2 3.2 0 1 1-2-3z"/></svg><img id="art" alt="" hidden><img id="badge" alt="" hidden></div><img id="face" alt="" hidden><div id="app"><span id="name">No Mac</span><small id="how" role="status">Open The AiThing on your Mac</small></div></div><div id="say"></div><div id="tunes"><button id="m_prev" aria-label="Previous"><svg viewBox="0 0 24 24"><path class="solid" d="M12 5.2v13.6L3 12zM21 5.2v13.6L12 12z"/></svg></button><button id="m_play" aria-label="Play or pause"><svg viewBox="0 0 24 24"><path class="solid" id="glyph" d=""/></svg></button><button id="m_next" aria-label="Next"><svg viewBox="0 0 24 24"><path class="solid" d="M12 5.2v13.6L21 12zM3 5.2v13.6L12 12z"/></svg></button></div></footer>
 
 <script src="sky.js"></script>
 <script src="glass.js"></script>
@@ -290,6 +313,43 @@ function showWeather(m) {
   const t = /^(\S+°) (.*)$/.exec(sky = m.sky || sky);
   if (t) { const e = document.createElement("em"), w = document.createElement("span"); e.textContent = t[1]; w.textContent = t[2]; $("say").replaceChildren(e, w); }
 }
+// Your Mac is locked: your song and apps are hidden and nothing you press goes anywhere. It stays so while the Mac sleeps.
+let locked = null;
+try { locked = JSON.parse(localStorage.getItem("locked")); } catch (e) { console.error(e); }
+function lock(m) {
+  if (!m.link) { if (locked) paintLock(); return; }   // asleep: no news, so it stays locked
+  // The clock here is wrong, so it counts on from the Mac's. The same message can come twice, later.
+  if (m.lock) locked = { at: m.lock.at, h24: m.lock.h24, ahead: locked && locked.at === m.lock.at ? locked.ahead : m.lock.at - Date.now(), sky: m.sky || "", scene: m.scene || "" };
+  else locked = null;
+  if (locked) localStorage.setItem("locked", JSON.stringify(locked)); else localStorage.removeItem("locked");
+  paintLock();
+}
+function paintLock() {
+  const was = document.body.classList.contains("locked");
+  document.body.classList.toggle("locked", !!locked);
+  if (!locked) return;
+  if (!was) {   // let go of everything that was held
+    document.querySelectorAll("button.down").forEach(b => b.classList.remove("down"));
+    clearTimeout(dial); clearTimeout(back); clearTimeout(timer);
+    dial = back = talking = waiting = volUntil = 0; dialTalking = false; from = null; message = "";
+  }
+  const d = new Date(Date.now() + locked.ahead), f = o => d.toLocaleString("en-US", { timeZone: "UTC", ...o });
+  const [time, half] = f({ hour: "numeric", minute: "2-digit", hourCycle: locked.h24 ? "h23" : "h12" }).split(/\s/), t = /^(\S+°) (.*)$/.exec(locked.sky) || [];
+  if ($("clock").dataset.t !== time + half) {
+    $("clock").dataset.t = time + half;
+    const s = document.createElement("small"); s.textContent = half || "";
+    $("clock").replaceChildren(time, s);
+  }
+  put("date", f({ weekday: "long", month: "long", day: "numeric" }));
+  put("deg", t[1] || ""); put("outside", t[2] || "");
+}
+setInterval(() => { if (locked) paintLock(); }, 1000);
+// M still works: it changes the brightness here and opens Nocturne, without your Mac.
+for (const t of ["pointerdown", "pointermove", "pointerup", "click", "wheel", "keydown", "keyup"]) addEventListener(t, e => {
+  if (!locked || (e.key || "").toLowerCase() === "m") return;
+  e.stopImmediatePropagation();
+  if (e.cancelable) e.preventDefault();
+}, { capture: true, passive: false });
 let status = $("how").textContent, message = "", bad = false, who = "No Mac";
 let media = null, mediaAt = 0, vol = -1, volUntil = 0;
 let page = localStorage.getItem("page") === "ai" ? "ai" : "song", before = "";
@@ -481,13 +541,14 @@ src.onmessage = e => {
   }
   linked = !!m.link;
   Sign.state(m);
+  lock(m);
   document.body.classList.toggle("off", !linked);
   who = linked ? m.name || "Ready" : "No Mac";
   if (m.vol >= 0 && Date.now() - spun > 300) vol = m.vol;   // while you turn, the dial leads
   showMedia(m.media);
   showApps(m);
   // A question brings the AI side up by itself, and the song returns once it is answered.
-  const asks = linked && (m.busy === "needs" || (m.asks || []).length > 0), fresh = asks && !asked;
+  const asks = linked && !m.lock && (m.busy === "needs" || (m.asks || []).length > 0), fresh = asks && !asked;
   asked = asks;
   if (fresh && page === "song") { show("ai"); before = "song"; }
   else if (!asks && before) show(before);
@@ -497,7 +558,7 @@ src.onmessage = e => {
   if (!on) $("audio").style.setProperty("--v", 0);
   if (m.look) setLook(m.look);
   showWeather(m);
-  showWall(linked && m.wall || "");
+  if (linked || !locked) showWall(linked && m.wall || "");
   showSong(linked && m.music);
   showBusy(linked ? (asks ? "needs" : m.busy || "") : "", m.app || m.name);
   const face = $("face");
@@ -509,6 +570,7 @@ src.onmessage = e => {
     : "Open The AiThing on your Mac";
   draw();
 };
+if (locked) { showWeather(locked); paintLock(); }
 let opened = false;
 src.onopen = () => { if (opened) location.reload(); opened = true; };   // pick up a new page or wallpaper
 src.onerror = () => { linked = false; document.body.classList.add("off"); draw(); };

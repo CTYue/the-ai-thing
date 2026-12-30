@@ -41,7 +41,24 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for n in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
             c.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in self?.actor.forgetClosed(); self?.sendState() }
         }
+        // Asleep counts as locked. Said before the Mac sleeps, because afterwards nothing can be sent.
+        c.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in self?.asleep = true; self?.checkLock() }
+        c.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in self?.asleep = false; self?.checkLock() }
+        for n in ["com.apple.screenIsLocked", "com.apple.screenIsUnlocked"] {
+            DistributedNotificationCenter.default().addObserver(forName: .init(n), object: nil, queue: .main) { [weak self] _ in self?.checkLock() }
+        }
+        locked = Lock.on
         frontChanged()
+    }
+
+    private var locked = false, asleep = false
+    private func checkLock() {
+        let now = asleep || Lock.on
+        guard now != locked else { return }
+        locked = now
+        log(now ? "your Mac is locked" : "your Mac is unlocked")
+        if now, actor.listening { _ = actor.stopAudio() }
+        sendState()
     }
 
     private func connect() {
@@ -79,7 +96,9 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         // Your Mac's own volume keys change the level too.
         Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            if let self, Volume.percent != self.sentVolume { self.sendState() }
+            guard let self else { return }
+            self.checkLock()
+            if Volume.percent != self.sentVolume { self.sendState() }
         }
         Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { _ in u.beat(); b.beat() }
         // Notice when dictation ends by itself, so the light on the Car Thing goes out.
@@ -107,6 +126,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case "upd": updater.got(m)
         case "press":
             guard let act = m["act"] as? String, let id = m["id"] as? NSNumber else { return }
+            if locked || Lock.on { l.send(["t": "result", "id": id, "ok": false, "msg": "Your Mac is locked"]); return }
             pressed = Date()
             let began = Date(), name = actor.title()
             let o = act.hasPrefix("music_") ? music.perform(act) : actor.perform(act)
@@ -115,6 +135,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             l.send(["t": "result", "id": id, "ok": o.ok, "msg": o.text])
             sendState()
         case "target":
+            if locked || Lock.on { return }
             if let id = m["app"] as? String { actor.pick(id) } else { actor.turn(m["dir"] as? Int ?? 0) }
             sendState()
         case "unsign":
@@ -150,6 +171,15 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let wall { m["wall"] = wall.key }
         let sign = signs.now
         if let sign { m["sign"] = sign.message.merging(["style": signs.style]) { a, _ in a } }
+        if locked {
+            // No song, app or name leaves the Mac now. The questions stay for the dot on a sign.
+            for k in ["media", "music", "vol"] { m[k] = nil }
+            m["name"] = "Mac locked"; m["listening"] = false; m["busy"] = ""
+            m["asks"] = watcher.asking.isEmpty ? [] : ["locked"]
+            m["lock"] = Lock.clock()
+            l.send(m)
+            return sendOwnPictures(sign, l)
+        }
         let app = actor.target()
         // Your assistant's own name, from the Edit Buttons window.
         if let app, let who = assistant(app) {
@@ -179,6 +209,11 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             l.send(["t": "icon", "key": i.key, "jpg": i.jpeg.base64EncodedString()])
             log("sent a picture (\(i.jpeg.count) bytes)")
         }
+        sendOwnPictures(sign, l)
+    }
+
+    /// The picture of the sign that is up, and your wallpaper.
+    private func sendOwnPictures(_ sign: Sign?, _ l: Link) {
         if let k = sign?.pic, sentIcons.insert(k).inserted, let d = signs.jpeg(k) {
             sendParts("pic", k, d, l)
             log("sending the picture for a sign (\(d.count) bytes)")

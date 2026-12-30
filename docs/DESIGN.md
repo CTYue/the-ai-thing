@@ -31,6 +31,7 @@ New visual ideas are shown as an HTML page first, discussed, and built only afte
 | Updates start with a click | Over Bluetooth a whole program takes 15 to 30 minutes and slows the buttons (16 on 2026-12-30) |
 | Over your own picture the glass is frosted | Chosen from three. Clear glass made words hard to read on busy photos |
 | Windows open by opening the running app again (`comeForward`) | macOS refuses `activate` from an app that has been in the background, and its windows then ignore clicks |
+| Locked Mac: grey glass keys without names, and only time, date and weather | The user picked "Grey glass", the closest to the normal look, and asked for no key names. Nothing private shows and no press works |
 | Your own wallpaper is only in memory | The user asked that it does not persist. Removing it, or quitting the Mac app, brings the weather back |
 | Sign pictures are not kept | The user wants to choose one each time. Both sides delete a picture when its sign ends |
 | The small line names the day, never "tomorrow" | "Back tomorrow" would be wrong after midnight |
@@ -73,6 +74,7 @@ Mac app (Swift)  <-- USB or Bluetooth, encrypted -->  the-ai-thing (Go)  <-- HTT
 | `mac/Sources/Accessibility.swift`, `Keys.swift` | Reading and clicking in other apps, and typing |
 | `mac/Sources/Inspect.swift` | `--inspect`: what The Ai Thing can see in each app |
 | `mac/Sources/Update.swift`, `device/update.go`, `device/run` | Updates without a cable |
+| `mac/Sources/Lock.swift` | Whether the Mac is locked, and its clock |
 | `mac/Sources/Watcher.swift` | Working or waiting for an answer |
 | `mac/Sources/Music.swift`, `mac/nowplaying.js` | What is playing, media commands, volume |
 | `mac/Sources/Weather.swift`, `Icon.swift`, `TerminalApp.swift`, `Links.swift` | Weather, pictures, Terminal, the two links |
@@ -82,6 +84,7 @@ Mac app (Swift)  <-- USB or Bluetooth, encrypted -->  the-ai-thing (Go)  <-- HTT
 Each message is JSON sealed with AES-256-GCM, at most 8 KB. USB is preferred when both links are up. Presses are never queued: a Yes pressed while disconnected must not arrive later. Counters and fresh random values per session stop replays.
 
 - Mac to device: `state` (with `sign` while one is up), `icon` (one picture), `pic` (a photo for a sign, in parts, held in `pictures/` only while its sign is up), `wall` (your own wallpaper, in parts, held only in memory while the state names it), `art` (a cover in parts of 5,000 bytes), `result` (answer to a press).
+- While the Mac is locked or asleep, `state` has `lock` (`at`, local time in milliseconds, and `h24`) and leaves out the song, apps and names. The page counts on from `at`, and stays locked without a link until a state comes without `lock`. The Mac also refuses every press while it is locked.
 - Device to Mac: `press` with an action, `unsign` with the number of the sign that was touched, `target` with a direction or an app id.
 - The page reads `/events` and posts to `/do/{action}` and `/pick/{app}`. The device announces a picture only once it has arrived.
 
@@ -135,6 +138,7 @@ Each message is JSON sealed with AES-256-GCM, at most 8 KB. USB is preferred whe
 
 ## Not proven yet
 
+- That the locked message still gets out when the lid closes. On 2026-12-30 the Mac app noticed two real locks and unlocks while connected over Bluetooth, and every button was tested in Chrome.
 - No deleting a message or a recording in ChatGPT, Claude and Muse. In Claude Code both worked on 2026-12-29.
 - Removing your own wallpaper on the real Car Thing. On 2026-12-30 the user chose a picture and it was sent over Bluetooth. Showing and removing it were tested in Chrome.
 - Signs chosen by hand from the Mac menu and the two sign windows. On 2026-12-29 the Car Thing showed a sign and a picture at 60 frames per second in the rain, one touch took each down, and a 57 KB picture took about 25 seconds over Bluetooth.

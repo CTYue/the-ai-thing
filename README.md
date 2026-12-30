@@ -243,6 +243,12 @@ To use your own picture, choose **Wallpaper**, then **Choose a Picture…** in t
 
 For a picture that stays, `scripts/set-wallpaper photo.jpg` puts one on the Car Thing over USB, and `scripts/set-wallpaper default` takes it off again.
 
+## When your Mac is locked
+
+When your Mac is locked or asleep, the keys turn grey and lose their names, and the panel shows only the time, the date and the weather. Your song, your apps and "Answer me" are hidden, and the touch screen, keys and dial do nothing, so nobody else can use them. Unlock your Mac and everything comes back.
+
+The time follows your Mac: with AM or PM, or as a 24 hour clock. It keeps running while your Mac sleeps, but the weather stays as it was. Your own wallpaper and a sign stay up. M still changes the brightness, and holding it still opens Nocturne.
+
 ## The progress bar
 
 The bar below the keys shows what the current AI app is doing: moving while it works, flashing yellow when it needs a Yes or No, and full green for a few seconds when it finishes. AI apps do not report a percentage, so it cannot show how much is left. The Ai Thing tells by looking for the app's Stop and Allow buttons. While something plays, the bar also shows its progress, and it turns yellow with the level while you change the volume.

@@ -66,7 +66,7 @@ signal.signal(signal.SIGTERM, stop)
 for f in (serve, browser, proxy): threading.Thread(target=f, daemon=True).start()
 while True: time.sleep(1)
 P
-trap 'kill $(cat "$T"/*/pid 2>/dev/null) 2>/dev/null; sleep .3; rm -rf "$T"' EXIT
+trap 'kill $(cat "$T"/*/pid 2>/dev/null) 2>/dev/null || true; sleep .3; rm -rf "$T"' EXIT
 
 # make NAME CODE TITLE [change to main.go] : a program for this Mac with its own name and page
 make() {

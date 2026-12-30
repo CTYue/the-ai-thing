@@ -51,12 +51,21 @@ await step("sign: turned off on the Mac",async()=>{St({});up()});
 await step("sign: ends by itself",async()=>{St({sign:{...brb,n:11,left:900}});up();await W(2100);up()});await W(800);
 await step("sign: ends while the Mac is away",async()=>{St({sign:{...brb,n:12,left:900}});src.onmessage({data:'{"t":"state","link":""}'});up();await W(2100);up()});await W(800);
 await step("sign: 40 days stays",async()=>{St({sign:{...brb,n:13,left:40*864e5}});await W(1500);up();St({})});
+const Lk=()=>out.push("   "+(document.body.classList.contains("locked")?"locked, ":"open, ")+$("clock").textContent+", "+$("date").textContent+", "+$("deg").textContent+" "+$("outside").textContent);
+const noon=Date.UTC(2026,8,30,12,58,0),lk={sky:"61° Rain",scene:"rain-night",lock:{at:noon,h24:false}},gone=()=>src.onmessage({data:'{"t":"state","link":""}'});
+await step("locked: every key, the dial, Back and the media keys",async()=>{K("keydown","2");St(lk);K("keyup","2");Lk();L.length=0;for(const k of ["1","2","3","4","Enter","Escape"]){K("keydown",k);await W(900);K("keyup",k)}Wh(1);for(const k of ["yes","no","stop","m_play"])$(k).click();const p=t=>$("audio").dispatchEvent(new PointerEvent(t,{bubbles:true}));p("pointerdown");await W(80);p("pointerup")});
+await step("locked: M still works",async()=>{K("keydown","m");K("keyup","m")});
+await step("locked: Mac asleep, clock goes on",async()=>{gone();await W(61000);Lk();K("keydown","2");K("keyup","2")});
+await step("locked: same message again later",async()=>{St(lk);Lk()});
+await step("locked: 24 hour clock at midnight, no weather",async()=>{St({lock:{at:Date.UTC(2026,8,30,0,5,0),h24:true}});Lk()});
+await step("locked: a sign on top, first touch",async()=>{St({...lk,sign:{...brb,n:14}});up();K("keydown","2");K("keyup","2");up();Lk()});await W(800);
+await step("unlocked: button 2 works again",async()=>{St({});Lk();K("keydown","2");K("keyup","2")});
 document.title="done";document.body.innerHTML="<pre>"+out.join("\\n")+"</pre>"})()</script>''',1)
 open(sys.argv[1]+'/shot/hold.html','w').write(s)
 P
-"$CHROME" --headless=new --user-data-dir=$T/chrome --virtual-time-budget=60000 --dump-dom "file://$T/shot/hold.html" > $T/hold.out 2>/dev/null & p=$!
+"$CHROME" --headless=new --user-data-dir=$T/chrome --virtual-time-budget=150000 --dump-dom "file://$T/shot/hold.html" > $T/hold.out 2>/dev/null & p=$!
 for i in $(seq 1 60); do grep -q '</html>' $T/hold.out && break; sleep .5; done; kill $p 2>/dev/null; wait $p 2>/dev/null
 sed -n '/<pre>/,/<\/pre>/p' $T/hold.out | sed 's/<[^>]*>//g' > $T/got
 cat $T/got
-grep -q '^sign: 40 days' $T/got || { echo "The page did not finish." >&2; exit 1; }
+grep -q '^unlocked: button 2' $T/got || { echo "The page did not finish." >&2; exit 1; }
 
