@@ -26,6 +26,10 @@ New visual ideas are shown as an HTML page first, discussed, and built only afte
 | The app row marks only what the Mac confirms | The marked app must always be the one that receives Yes |
 | A sign is one pane of glass with lit tube letters. Colored glass is the other style | The user first chose colored glass, then preferred the tubes. The pane does not bend the sky, because that halves the frame rate. The glow is blurred once and only fades |
 | A sign can end by itself | The user asked for it. The Mac sends the time left, not the time of day, because the device's clock is wrong. The device counts down alone, so it also works while the Mac sleeps |
+| No also deletes | "No, not that" is what you mean. A recording takes one press, a written message two within 5 seconds, because it may be long. Stop keeps your words |
+| Terminal asks macOS what is running | Claude Code's bottom line changes, so reading only the screen broke Yes. The screen is read alone only when macOS cannot tell, such as over SSH |
+| Updates start with a click | Over Bluetooth a whole program takes about half an hour and slows the buttons |
+| Sign pictures are not kept | The user wants to choose one each time. Both sides delete a picture when its sign ends |
 | The small line names the day, never "tomorrow" | "Back tomorrow" would be wrong after midnight |
 | Do Not Disturb is red | The user asked for it. Red already means stop |
 | No browser focus outline | It drew a yellow rectangle around touched keys. Touched buttons are never focused |
@@ -61,7 +65,11 @@ Mac app (Swift)  <-- USB or Bluetooth, encrypted -->  the-ai-thing (Go)  <-- HTT
 | `device/web/index.html` | The whole page: looks, panel, input |
 | `device/web/sky.js`, `glass.js` | Moving weather on a canvas, limited to 30 frames per second, and the glass lens |
 | `mac/Sources/main.swift` | Menu bar app, builds and sends the state |
-| `mac/Sources/Actions.swift`, `Config.swift` | What each key does in each app |
+| `mac/Sources/Actions.swift`, `Config.swift` | Which app a press is for, and which rule applies |
+| `mac/Sources/Sending.swift`, `Deleting.swift`, `Recording.swift` | Sending and answering, what No deletes, and your voice |
+| `mac/Sources/Accessibility.swift`, `Keys.swift` | Reading and clicking in other apps, and typing |
+| `mac/Sources/Inspect.swift` | `--inspect`: what The Ai Thing can see in each app |
+| `mac/Sources/Update.swift`, `device/update.go`, `device/run` | Updates without a cable |
 | `mac/Sources/Watcher.swift` | Working or waiting for an answer |
 | `mac/Sources/Music.swift`, `mac/nowplaying.js` | What is playing, media commands, volume |
 | `mac/Sources/Weather.swift`, `Icon.swift`, `TerminalApp.swift`, `Links.swift` | Weather, pictures, Terminal, the two links |
@@ -70,7 +78,7 @@ Mac app (Swift)  <-- USB or Bluetooth, encrypted -->  the-ai-thing (Go)  <-- HTT
 
 Each message is JSON sealed with AES-256-GCM, at most 8 KB. USB is preferred when both links are up. Presses are never queued: a Yes pressed while disconnected must not arrive later. Counters and fresh random values per session stop replays.
 
-- Mac to device: `state` (with `sign` while one is up), `icon` (one picture), `pic` (a photo for a sign, in parts, kept in `pictures/`), `art` (a cover in parts of 5,000 bytes), `result` (answer to a press).
+- Mac to device: `state` (with `sign` while one is up), `icon` (one picture), `pic` (a photo for a sign, in parts, held in `pictures/` only while its sign is up), `art` (a cover in parts of 5,000 bytes), `result` (answer to a press).
 - Device to Mac: `press` with an action, `unsign` with the number of the sign that was touched, `target` with a direction or an app id.
 - The page reads `/events` and posts to `/do/{action}` and `/pick/{app}`. The device announces a picture only once it has arrived.
 
@@ -105,7 +113,17 @@ Each message is JSON sealed with AES-256-GCM, at most 8 KB. USB is preferred whe
 - **macOS 27.3 allows apps one by one.** `AXIsProcessTrusted` is true once any app is allowed, and keys posted without a destination are silently dropped. Ask with `kAXTrustedCheckOptionTargetBundleIdentifier` for each app, and send keys with `postToPid`.
 - **Never say "Sent" without looking.** The dial claimed success in Terminal while macOS dropped its Return. It now waits for the box to empty.
 
+## Updates without a cable
+
+- The Mac app carries the device program and its screen files (`Contents/Resources/device`, made by `-pack`). In its first `pong` the Car Thing says which `code` (a name for the Go sources) and `web` (screen files) it runs. Same code but other screen files: only those are sent.
+- `updq` offers, `updd` sends parts of 1,800 bytes, at most four unanswered, `upd` says how much is there, `updgo` installs. Parts wait on disk, so a lost connection or restart goes on where it stopped. The whole must match its SHA-256.
+- Only the paired Mac can send one: everything travels inside the encrypted link.
+- `device/run` starts the program. A new version is on trial until its own page is on screen (told by a cookie) and the Mac has reached it. If it crashes 3 times, or that takes longer than 5 minutes, the version before returns. The script is not part of an update, so a broken program cannot break the way back.
+- Screen files in `web/` belong to one `code`. A newer program ignores them and uses its own.
+
 ## Checks
+
+`scripts/test-update` runs real updates between both programs on the Mac: screen files, a whole program over a connection that breaks, a program that crashes, and a page that never loads.
 
 `scripts/build` runs the Go tests and the Mac app's `--self-test`. `--inspect` lists what The Ai Thing can see in each app without pressing anything.
 
@@ -113,6 +131,8 @@ Each message is JSON sealed with AES-256-GCM, at most 8 KB. USB is preferred whe
 
 ## Not proven yet
 
+- An update on a real Car Thing, over Bluetooth or USB.
+- No deleting a message or a recording in ChatGPT, Claude and Muse. In Claude Code both worked on 2026-12-29.
 - Signs chosen by hand from the Mac menu and the two sign windows. On 2026-12-29 the Car Thing showed a sign and a picture at 60 frames per second in the rain, one touch took each down, and a 57 KB picture took about 25 seconds over Bluetooth.
 - **One freeze.** The Car Thing froze 3 to 9 minutes after the first glass version was installed on 2026-12-29. The cause is unknown. Later runs of 20 and about 17 minutes were fine.
 - Stopping real dictation with the invisible window.

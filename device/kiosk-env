@@ -4,7 +4,7 @@
 THING=/opt/nocturne/the-ai-thing
 if [ "$(cat "$THING/mode" 2>/dev/null || true)" = keys ] && [ -x "$THING/the-ai-thing" ]; then
   systemctl is-active --quiet the-ai-thing ||
-    systemd-run --quiet --collect --unit=the-ai-thing -p Restart=always -p RestartSec=2 "$THING/the-ai-thing" -dir "$THING" || true
+    systemd-run --quiet --collect --unit=the-ai-thing -p Restart=always -p RestartSec=2 /bin/sh "$THING/run" "$THING" || true
   for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
     if wget -q -T 1 -O /dev/null http://127.0.0.1:8090/; then
       KIOSK_URL=http://127.0.0.1:8090/

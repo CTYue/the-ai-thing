@@ -4,7 +4,7 @@ import ServiceManagement
 
 let logFile: FileHandle? = {
     // Tests must not wipe the running app's log.
-    if CommandLine.arguments.contains("--self-test") || CommandLine.arguments.contains("--inspect") { return nil }
+    if CommandLine.arguments.contains("--self-test") || CommandLine.arguments.contains("--inspect") || CommandLine.arguments.contains("--update") { return nil }
     let u = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/The AiThing.log")
     _ = FileManager.default.createFile(atPath: u.path, contents: nil)   // starts fresh on each launch
     return try? FileHandle(forWritingTo: u)
@@ -29,6 +29,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         item.menu = menu
         reload()
+        signs.tidy()
         if ProcessInfo.processInfo.environment["AITHING_DRY_RUN"] == nil {
             AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
         }
@@ -72,7 +73,10 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         music.onChange = { [weak self] in self?.sendState() }
         music.start()
         u.tick()
-        Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in u.tick(); b.tick() }
+        Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            u.tick(); b.tick()
+            if let self { self.updater.tick(quiet: !self.actor.listening && self.watcher.asking.isEmpty && Date().timeIntervalSince(self.pressed) > 10) }
+        }
         // Your Mac's own volume keys change the level too.
         Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             if let self, Volume.percent != self.sentVolume { self.sendState() }
@@ -92,6 +96,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         bt?.wanted = usb?.live != true
         sentIcons = active?.has ?? []
         sentArt = nil
+        if let l = active { updater.up(l.about) } else { updater.down() }
         if active == nil { _ = actor.stopAudio() }
         sendState()
         refresh()
@@ -99,8 +104,10 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func handle(_ l: Link, _ m: Message) {
         switch m["t"] as? String {
+        case "upd": updater.got(m)
         case "press":
             guard let act = m["act"] as? String, let id = m["id"] as? NSNumber else { return }
+            pressed = Date()
             let began = Date(), name = actor.title()
             let o = act.hasPrefix("music_") ? music.perform(act) : actor.perform(act)
             if !o.text.isEmpty { last = o.text }
@@ -192,9 +199,18 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for i in 0..<n { l.send(["t": t, "key": key, "i": i, "n": n, "d": Data(d.dropFirst(i * size).prefix(size)).base64EncodedString()]) }
     }
 
+    private var pressed = Date.distantPast
+    private lazy var updater: Updater = {
+        let u = Updater()
+        u.send = { [weak self] in self?.active?.send($0) }
+        return u
+    }()
+    @objc private func update() { if updater.phase == .sending { updater.cancel() } else { updater.start() } }
+
     private let signs = Signs()
     private lazy var signWindow = SignWindow(signs) { [weak self] in self?.show($0) }
     private func show(_ s: Sign?) {
+        if let k = s?.pic { sentIcons.remove(k) }   // the Car Thing deletes a picture with its sign, so send it again
         if let s { signs.show(s) } else { signs.off() }
         sendState()
     }
@@ -203,7 +219,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func signOff() { show(nil) }
     @objc private func pickSign(_ i: NSMenuItem) {
         guard let p = i.representedObject as? Pick else { return }
-        if p.ask { signWindow.until(p.sign) } else { show(p.sign) }
+        if p.ask { signWindow.words(p.sign.id, ends: true) } else { show(p.sign) }
     }
     @objc private func pickSignStyle(_ i: NSMenuItem) { signs.style = i.representedObject as? String ?? "tubes"; sendState() }
     @objc private func writeSign() { signWindow.words() }
@@ -230,6 +246,9 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func signMenu() -> NSMenu {
         let m = NSMenu(), now = signs.now
+        func ends() -> String {
+            now?.until.map { ", Ends " + $0.formatted(date: Calendar.current.isDateInToday($0) ? .omitted : .abbreviated, time: .shortened) } ?? ""
+        }
         func add(_ t: String, _ a: Selector, on: Bool = false) {
             let i = m.addItem(withTitle: t, action: a, keyEquivalent: "")
             i.target = self; i.state = on ? .on : .off
@@ -237,7 +256,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         func add(_ t: String, _ s: Sign, on: Bool) {
             let i = m.addItem(withTitle: t, action: nil, keyEquivalent: "")
             i.submenu = endMenu(s); i.state = on ? .on : .off
-            if on, let line = now?.until.map({ $0.formatted(date: Calendar.current.isDateInToday($0) ? .omitted : .abbreviated, time: .shortened) }) { i.toolTip = "Ends \(line)"; i.title = "\(t), Ends \(line)" }
+            if on { i.title += ends() }
         }
         add("Off, Show the Buttons", #selector(signOff), on: now == nil)
         m.addItem(.separator())
@@ -246,11 +265,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !own.words.isEmpty { add("“\(own.words)”", own, on: now?.id == "own") }
         add("Write or Change a Sign…", #selector(writeSign))
         m.addItem(.separator())
-        for (n, s) in signs.recent.enumerated() {
-            add(s.words.isEmpty ? "Picture \(n + 1)" : s.words, s, on: now?.pic == s.pic)
-            if let k = s.pic, let i = signs.jpeg(k).flatMap(NSImage.init(data:)) { i.size = NSSize(width: 30, height: 18); m.items.last?.image = i }
-        }
-        add("Choose a Picture…", #selector(choosePicture))
+        add("Choose a Picture…" + (now?.id == "pic" ? ends() : ""), #selector(choosePicture), on: now?.id == "pic")
         m.addItem(.separator())
         let styles = NSMenu()
         for (id, name) in Signs.styles {
@@ -289,6 +304,9 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         info(problem ?? (active.map { "Connected over \($0.name == "usb" ? "USB" : "Bluetooth")" } ?? "Looking for the AI Thing"))
         if let p = bt?.problem { info(p) }
         info(last)
+        let up = updater.menu(over: active?.name)
+        if let t = up.info { info(t) }
+        if let t = up.action { add(t, #selector(update)) }
         menu.addItem(.separator())
         if CBCentralManager.authorization == .denied { add("Allow Bluetooth…", #selector(openBluetooth)) }
         if !AXIsProcessTrusted() { add("Allow Accessibility Access…", #selector(openAccess)) }
@@ -346,6 +364,7 @@ extension Data {
 
 if CommandLine.arguments.contains("--self-test") { exit(selfTest() ? 0 : 1) }
 if CommandLine.arguments.contains("--inspect") { inspect(); exit(0) }
+if CommandLine.arguments.contains("--update") { updateFromCommandLine() }
 let app = NSApplication.shared
 let delegate = Delegate()
 app.delegate = delegate

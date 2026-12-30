@@ -31,6 +31,7 @@ type hub struct {
 	icons     map[string][]byte
 	iconDir   string
 	pics      pictures
+	up        updater
 	stateAt   time.Time
 	art       []byte // cover of what is playing
 	artKey    string
@@ -95,16 +96,21 @@ func (h *hub) receive(l *link, f []byte) {
 }
 
 func (h *hub) handleLocked(l *link, m msg) {
+	h.up.linked = true
 	switch m["t"] {
 	case "ping":
 		m := msg{"t": "pong"}
 		if keys := append(h.iconKeysLocked(), h.pics.keys()...); !l.greeted && len(keys) > 0 {
 			m["have"] = keys
 		}
+		if !l.greeted && h.up.web != "" {
+			m["about"] = h.up.about()
+		}
 		l.greeted = true
 		h.sendLocked(l, m)
 	case "state":
 		h.state, h.stateAt = m, time.Now()
+		h.tidyPicturesLocked()
 		h.publishLocked()
 	case "icon":
 		key, _ := m["key"].(string)
@@ -137,7 +143,12 @@ func (h *hub) handleLocked(l *link, m msg) {
 		i, _ := m["i"].(float64)
 		n, _ := m["n"].(float64)
 		if h.pics.add(key, data, int(i), int(n)) {
+			h.tidyPicturesLocked() // the sign may have ended meanwhile
 			h.publishLocked()
+		}
+	case "updq", "updd", "updgo":
+		if r := h.updateLocked(m); r != nil {
+			h.sendLocked(l, r)
 		}
 	case "result":
 		h.broadcastLocked(m)
@@ -219,6 +230,13 @@ func (h *hub) snapshotLocked() msg {
 		}
 	}
 	return m
+}
+
+// tidyPicturesLocked keeps only the picture of the sign that is up.
+func (h *hub) tidyPicturesLocked() {
+	sign, _ := h.state["sign"].(map[string]any)
+	key, _ := sign["pic"].(string)
+	h.pics.only(key)
 }
 
 func (h *hub) hasIconLocked(key any) bool {

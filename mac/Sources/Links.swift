@@ -48,7 +48,7 @@ struct Outbox {
     mutating func add(_ m: Message) {
         let t = m["t"] as? String
         switch t {
-        case "icon", "pic": later.append(m)
+        case "icon", "pic", "updd": later.append(m)
         case "art":
             later.removeAll { $0["t"] as? String == "art" && $0["key"] as? String != m["key"] as? String }
             later.append(m)
@@ -78,6 +78,8 @@ class Link {
     private(set) var live = false
     /// Pictures the Car Thing said it already has.
     private(set) var has: Set<String> = []
+    /// Which version it runs. nil before the first version that can update itself.
+    private(set) var about: Message?
 
     init(name: String, secret: Data) { self.name = name; self.secret = secret }
 
@@ -106,6 +108,7 @@ class Link {
                 let s = heard.timeIntervalSince(a)
                 if s > 1.5 { log(String(format: "%@: slow, %.1f s to answer", name, s)) }
             }
+            if let a = m["about"] as? Message { about = a }
             if let k = m["have"] as? [String] { has = Set(k) }
             if !live { live = true; log("\(name): connected"); onChange?() }
             onMessage?(self, m)
@@ -128,6 +131,7 @@ class Link {
         session = nil
         asked = nil
         has = []
+        about = nil
         if live { live = false; log("\(name): disconnected"); onChange?() }
     }
 

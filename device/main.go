@@ -39,8 +39,16 @@ func routes(h *hub, scr *screen, dir string) http.Handler {
 	var id atomic.Int64
 	id.Store(time.Now().UnixMilli())
 	mux := http.NewServeMux()
-	root, _ := fs.Sub(web, "web")
-	mux.Handle("GET /", http.FileServerFS(root))
+	root := h.up.root
+	files := http.FileServerFS(root)
+	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		if r.URL.Path == "/" {
+			// Tells apart a page from before an update and the one that belongs to this program.
+			http.SetCookie(w, &http.Cookie{Name: "page", Value: h.up.web, Path: "/", SameSite: http.SameSiteStrictMode})
+		}
+		files.ServeHTTP(w, r)
+	})
 	mux.HandleFunc("GET /wallpaper", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		own := filepath.Join(dir, "wallpaper.jpg")
@@ -96,6 +104,16 @@ func routes(h *hub, scr *screen, dir string) http.Handler {
 		c := h.subscribe()
 		defer h.unsubscribe(c)
 		go markBootGood()
+		if page, err := r.Cookie("page"); err == nil {
+			if page.Value != h.up.web {
+				fmt.Fprint(w, "data: {\"t\":\"reload\"}\n\n")
+				fl.Flush()
+				return
+			}
+			h.mu.Lock()
+			h.up.seen = true
+			h.mu.Unlock()
+		}
 		beat := time.NewTicker(10 * time.Second)
 		defer beat.Stop()
 		for {
@@ -149,7 +167,21 @@ func main() {
 	page := flag.String("http", "127.0.0.1:8090", "page address")
 	usb := flag.String("usb", ":47800", "USB link address")
 	micTest := flag.Bool("mic-test", false, "print voice levels for 3 seconds, then exit")
+	patience := flag.Duration("patience", 5*time.Minute, "how long a new version may take to come up")
+	about := flag.Bool("about", false, "print the version, then exit")
+	packTo := flag.String("pack", "", "write the update files for the program given as argument to this folder, then exit")
 	flag.Parse()
+	embedded, _ := fs.Sub(web, "web")
+	if *about {
+		json.NewEncoder(os.Stdout).Encode(msg{"code": code, "web": webName(embedded)})
+		return
+	}
+	if *packTo != "" {
+		if err := pack(*packTo, flag.Arg(0)); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if *micTest {
 		h := newHub(nil)
 		c, want := h.subscribe(), make(chan bool, 2)
@@ -176,6 +208,8 @@ func main() {
 	h := newHub(secret)
 	h.loadIcons(filepath.Join(*dir, "icons"))
 	h.pics.open(filepath.Join(*dir, "pictures"))
+	h.up.open(*dir, embedded)
+	go h.proveUpdate(*patience)
 	scr := newScreen(*dir)
 	scr.apply()
 	want := make(chan bool, 16)

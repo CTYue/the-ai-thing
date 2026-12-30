@@ -53,7 +53,7 @@ struct Sign: Codable, Equatable {
     }
 }
 
-/// Which sign is up, what you wrote on them, and the pictures you used last.
+/// Which sign is up, and what you wrote on them.
 final class Signs {
     private let store: UserDefaults, folder: URL
     init(store: UserDefaults = .standard, folder: URL = Config.folder.appendingPathComponent("pictures")) { self.store = store; self.folder = folder }
@@ -74,14 +74,16 @@ final class Signs {
     func sign(_ id: String) -> Sign {
         get("sign.\(id)") ?? Sign.presets.first { $0.id == id } ?? Sign(id: "own", words: "", color: "#2f6df0")
     }
-    var recent: [Sign] { (get("sign.pictures") ?? []).filter { $0.pic.map { FileManager.default.fileExists(atPath: file($0).path) } ?? false } }
-
     func show(_ s: Sign) {
         var s = s
         s.n = max(Int(Date().timeIntervalSince1970 * 1000), (now?.n ?? 0) + 1)
         now = s
+        tidy()
     }
-    func off(_ n: Int? = nil) { if n == nil || n == now?.n { now = nil } }
+    func off(_ n: Int? = nil) {
+        let up: Sign? = get("sign")     // also one that has just run out
+        if n == nil || n == up?.n { now = nil; tidy() }
+    }
     /// Remembers your words and color. A line written for one end time is not kept.
     func save(_ s: Sign) {
         var s = s
@@ -93,14 +95,20 @@ final class Signs {
     private func file(_ key: String) -> URL { folder.appendingPathComponent(key + ".jpg") }
     func jpeg(_ key: String) -> Data? { try? Data(contentsOf: file(key)) }
 
-    /// Keeps the finished picture, without the original's date, place or camera.
+    /// Holds the finished picture while its sign is up, without the original's date, place or camera.
     func keep(_ i: Icon, words: String) throws -> Sign {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try i.jpeg.write(to: file(i.key), options: .atomic)
-        let s = Sign(id: "pic", words: words, pic: i.key), all = [s] + recent.filter { $0.pic != i.key }
-        for old in all.dropFirst(5) { if let k = old.pic { try? FileManager.default.removeItem(at: file(k)) } }
-        put("sign.pictures", Array(all.prefix(5)))
-        return s
+        return Sign(id: "pic", words: words, pic: i.key)
+    }
+
+    /// No picture outlives its sign.
+    func tidy() {
+        let up = now?.pic.map { $0 + ".jpg" }
+        for f in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where f.hasSuffix(".jpg") && f != up {
+            do { try FileManager.default.removeItem(at: folder.appendingPathComponent(f)) } catch { log("could not delete a sign picture: \(error.localizedDescription)") }
+        }
+        store.removeObject(forKey: "sign.pictures")   // the list earlier versions kept
     }
 }
 

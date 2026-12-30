@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+# Runs real updates between the Mac app's program and the Car Thing's program, both on this Mac, in temporary folders.
+# Checks: screen files only, a whole program over a connection that breaks, a program that crashes, and a page that never loads.
+. "$(dirname "$0")/common.sh"
+cd "$ROOT"
+export GOPATH="$ROOT/.tools/gopath" PATH="$ROOT/.tools/go/bin:$PATH"
+MAC="build/The AiThing.app/Contents/MacOS/AIKeys"
+[ -x "$MAC" ] || { echo "Run scripts/build first." >&2; exit 1; }
+T=$(mktemp -d)
+cat > "$T/world.py" <<'P'
+# Stands in for the Car Thing's browser, its service manager and a bad connection.
+import http.client, json, os, re, signal, socket, subprocess, sys, threading, time
+dir, port, cut = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+moved = [0]; child = [None]
+os.makedirs(dir + "/bin"); open(dir + "/bin/systemctl", "w").write(f'#!/bin/sh\ncase "$*" in *"restart chromium-kiosk") touch "{dir}/reopen";; esac\n')
+os.chmod(dir + "/bin/systemctl", 0o755); os.environ["PATH"] = dir + "/bin:" + os.environ["PATH"]
+def serve():
+    while True:
+        child[0] = subprocess.Popen(["/bin/sh", dir + "/run", dir, "-http", f"127.0.0.1:{port}", "-usb", f"127.0.0.1:{port+1}", "-patience", "6s"])
+        child[0].wait(); time.sleep(.3)
+def browser():
+    cookie, need = "", True
+    while True:
+        if os.path.exists(dir + "/reopen"): os.remove(dir + "/reopen"); need = True
+        try:
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+            if need:
+                c.request("GET", "/"); r = c.getresponse(); body = r.read().decode()
+                cookie = r.getheader("Set-Cookie").split(";")[0]; need = False
+                open(dir + "/shown", "w").write(re.search(r"<title>(.*?)</title>", body).group(1))
+                broken = "BROKEN" in body
+            if broken: time.sleep(.3); continue   # its script never runs
+            c.request("GET", "/events", headers={"Cookie": cookie}); r = c.getresponse()
+            while True:
+                l = r.fp.readline()
+                if not l: break
+                if b'"reload"' in l: need = True; break
+        except (OSError, http.client.HTTPException): pass
+        time.sleep(.1)
+def pipe(a, b, count):
+    try:
+        while True:
+            d = a.recv(65536)
+            if not d: break
+            b.sendall(d)
+            if count:
+                was = moved[0]; moved[0] += len(d)
+                if cut and was < cut <= moved[0]: break      # the connection breaks once
+    except OSError: pass
+    for s in (a, b):
+        try: s.shutdown(2)
+        except OSError: pass
+def proxy():
+    l = socket.create_server(("127.0.0.1", port + 2))
+    while True:
+        a, _ = l.accept()
+        try: b = socket.create_connection(("127.0.0.1", port + 1))
+        except OSError: a.close(); continue
+        threading.Thread(target=pipe, args=(a, b, True), daemon=True).start()
+        threading.Thread(target=pipe, args=(b, a, False), daemon=True).start()
+def stop(*_):
+    open(dir + "/moved", "w").write(str(moved[0]))
+    if child[0]: child[0].kill()
+    os._exit(0)
+signal.signal(signal.SIGTERM, stop)
+for f in (serve, browser, proxy): threading.Thread(target=f, daemon=True).start()
+while True: time.sleep(1)
+P
+trap 'kill $(cat "$T"/*/pid 2>/dev/null) 2>/dev/null; sleep .3; rm -rf "$T"' EXIT
+
+# make NAME CODE TITLE [change to main.go] : a program for this Mac with its own name and page
+make() {
+  cp -R device "$T/src-$1"; rm "$T/src-$1/main_test.go"
+  python3 - "$T/src-$1" "$3" "${4:-}" <<'P'
+import re, sys
+d, title, extra = sys.argv[1:]
+p = d + "/web/index.html"; s = open(p).read(); s, n = re.subn(r"<title>.*?</title>", f"<title>{title}</title>", s, count=1); assert n == 1; open(p, "w").write(s)
+if extra: p = d + "/main.go"; s = open(p).read(); a = "	b, err := os.ReadFile(filepath.Join(*dir, \"secret\"))\n"; assert s.count(a) == 1; open(p, "w").write(s.replace(a, extra + a))
+P
+  (cd "$T/src-$1" && go build -trimpath -ldflags="-s -w -X main.code=$2" -o "$T/$1" .)
+  mkdir "$T/pack-$1"; "$T/$1" -pack "$T/pack-$1" "$T/$1"
+}
+make old one Old & a=$!; make page one New & b=$!; make program two New & c=$!; make crash three New '	os.Exit(1)
+' & d=$!; make blank one BROKEN & e=$!
+wait $a; wait $b; wait $c; wait $d; wait $e
+
+# try NAME PORT CUT EXPECTED-EXIT EXPECTED-CODE EXPECTED-TITLE
+try() {
+  local d="$T/world-$1" got=0 ok=1 info shown
+  mkdir -p "$d/conf"; cp "$T/old" "$d/the-ai-thing"; cp device/run "$d/run"
+  openssl rand -hex 32 > "$d/secret"; cp "$d/secret" "$d/conf/secret"
+  python3 "$T/world.py" "$d" "$2" "$3" > "$d/log" 2>&1 & echo $! > "$d/pid"
+  for _ in $(seq 1 50); do [ -s "$d/shown" ] && break; sleep .2; done
+  AITHING_USB="127.0.0.1:$(($2 + 2))" AITHING_CONFIG="$d/conf" AITHING_PACKAGE="$T/pack-$1" perl -e 'alarm 75; exec @ARGV' "$MAC" --update > "$d/mac" 2>&1 || got=$?
+  # The trial ends once page and Mac were both seen.
+  for _ in $(seq 1 40); do [ -e "$d/trying" ] || break; sleep .2; done
+  for _ in $(seq 1 25); do [ "$(cat "$d/shown")" = "$6" ] && break; sleep .2; done
+  info=$("$d/the-ai-thing" -about); shown=$(cat "$d/shown")
+  kill "$(cat "$d/pid")"; sleep .5
+  [ $got = "$4" ] && [[ $info == *"\"code\":\"$5\""* ]] && [ "$shown" = "$6" ] && [ ! -e "$d/trying" ] || ok=0
+  if [ "$3" -gt 0 ]; then   # it must go on, not start over: base64 adds a third
+    local size; size=$(stat -f %z "$T/pack-$1/app"); [ "$(cat "$d/moved")" -lt $((size * 3 / 2)) ] && grep -q disconnected "$d/mac" || ok=0
+  fi
+  if [ $4 = 0 ]; then [ ! -e "$d/update" ] && [ ! -e "$d/the-ai-thing.old" ] && [ ! -e "$d/web.old" ] || ok=0; else [ -s "$d/bad" ] || ok=0; fi
+  if [ $ok = 1 ]; then echo "ok   $1"; else echo "FAIL $1 (exit $got, $info, shows $shown)"; ls "$d"; tail -15 "$d/mac"; tail -15 "$d/log"; return 1; fi
+}
+bad=0
+try page 48110 0 0 one New & a=$!
+try program 48120 2000000 0 two New & b=$!
+try crash 48130 0 3 one Old & c=$!
+try blank 48140 0 3 one Old & d=$!
+for p in $a $b $c $d; do wait $p || bad=1; done
+[ $bad = 0 ] && echo "All updates went as they should"
+exit $bad

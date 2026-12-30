@@ -156,24 +156,6 @@ struct PictureView: View {
     }
 }
 
-/// A picture you used before, until a date and time.
-final class UntilModel: ObservableObject { @Published var until: Date? = Sign.ends()[2].1 }
-struct UntilView: View {
-    @ObservedObject var m: UntilModel
-    let picture: NSImage?, show: (Date?) -> Void, cancel: () -> Void
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            if let picture { Image(nsImage: picture).resizable().frame(width: 400, height: 240).clipShape(RoundedRectangle(cornerRadius: 12)) }
-            EndsRow(until: $m.until)
-            HStack {
-                Spacer()
-                Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
-                Button("Show") { show(m.until) }.keyboardShortcut(.defaultAction)
-            }
-        }.padding(20).frame(width: 440)
-    }
-}
-
 final class SignWindow {
     private var window: NSWindow?
     private let signs: Signs, show: (Sign) -> Void
@@ -191,12 +173,6 @@ final class SignWindow {
         w.makeKeyAndOrderFront(nil)
     }
     private func done(_ s: Sign?) { window?.close(); if let s { show(s) } }
-
-    func until(_ s: Sign) {
-        guard s.id == "pic" else { return words(s.id, ends: true) }
-        open("Show a Picture", UntilView(m: UntilModel(), picture: s.pic.flatMap(signs.jpeg).flatMap(NSImage.init(data:)),
-                                         show: { [weak self] in var s = s; s.until = $0; self?.done(s) }, cancel: { [weak self] in self?.done(nil) }))
-    }
 
     func words(_ id: String = "own", ends: Bool = false) { open("Write or Change a Sign", SignView(m: SignModel(signs, id, ends: ends), show: { [weak self] in self?.done($0) }, cancel: { [weak self] in self?.done(nil) })) }
 

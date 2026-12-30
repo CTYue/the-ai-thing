@@ -134,16 +134,26 @@ To use Bluetooth, plug the Car Thing into a charger instead of the Mac. It resta
 
 ### Update
 
-Connect the Car Thing over USB, quit The AiThing from its menu, then:
+Quit The AiThing from its menu, then:
 
 ```bash
 git pull
 scripts/build
-scripts/install-device
 rm -rf "/Applications/The AiThing.app"
 cp -R "build/The AiThing.app" /Applications/
 open "/Applications/The AiThing.app"
 ```
+
+If the Car Thing needs the update too, the menu shows **Update the AI Thing**. Click it. No cable is needed:
+
+| What changed | Over Bluetooth | Over USB |
+|---|---|---|
+| Only the screen | About a minute | A few seconds |
+| The program | About half an hour | A few seconds |
+
+You can keep using the buttons, though they answer more slowly over Bluetooth. If the connection drops, the update goes on where it stopped. The Car Thing restarts The Ai Thing in a quiet moment and goes back to the version before if the new one does not come up. It takes updates only from the Mac it is paired with.
+
+If the menu says "connect it by USB once", your Car Thing has a version from before this feature: run `scripts/install-device`. The same goes for changes to `device/run` or `device/kiosk-env`. Nocturne itself is never changed.
 
 ### Go back or remove
 
@@ -171,8 +181,10 @@ open "/Applications/The AiThing.app"
 - **Audio** starts or stops macOS Dictation in the app. For Skydive it sends Control+Space, its default shortcut.
 - **YES** clicks a visible approval button such as "Allow once". With no button, it replies "Yes" if the message box is empty. It never sends a drafted message. In a terminal it answers a yes/no prompt. If there is none, it sends "yes" to Claude Code or Codex, or to a program whose last line is a question. It does nothing at a shell prompt, where `yes` is a command that never ends.
 - **Dial quick press** clicks the app's Send button, or presses Return, and says "Sent" only once the box has emptied. It never approves anything. It does nothing in code editors or Skydive.
-- **NO** clicks Deny or similar, or replies "No". In a terminal it works like YES and sends "no".
-- **STOP** ends the recording if Audio is listening. Otherwise it clicks Stop, or sends Esc. In a terminal it sends Esc to Claude Code, or Ctrl+C to an ordinary command.
+- **NO** clicks Deny or similar, or replies "No". In a terminal it works like YES and sends "no". It also deletes:
+  - **While you are recording,** it stops and throws away what you just said. Text you had before stays.
+  - **With a message in the box,** press it twice within 5 seconds to delete the message.
+- **STOP** ends the recording if Audio is listening, and keeps your words. Otherwise it clicks Stop, or sends Esc. In a terminal it sends Esc to Claude Code, or Ctrl+C to an ordinary command.
 
 YES never clicks "Always allow" or "Allow for this session". It only looks in the front window, except for Skydive, which floats above other apps. In code editors, keys only click buttons and never type.
 
@@ -209,7 +221,7 @@ Leaving your desk? Choose **Show a Sign** in the Mac menu:
 
 - **Open, Closed, Be Right Back, Out of Office** or **Do Not Disturb**.
 - **Write or Change a Sign…** for your own words and color, or to change the small line, such as "Back at 3:30".
-- **Choose a Picture…** for any photo. Drag it into place, change its size and add words if you like. The last five stay in the menu.
+- **Choose a Picture…** for any photo. Drag it into place, change its size and add words if you like. You choose a picture each time: it is deleted from your Mac app and the Car Thing when its sign ends, and your original stays where it is.
 
 Each sign lets you choose when it ends: after 15 minutes to 2 hours, tomorrow or Monday at 9:00, at any date and time, or when you touch it. At the end your buttons come back by themselves, even if your Mac is asleep. With an end time the small line is written for you, such as "Back at 3:00 PM".
 

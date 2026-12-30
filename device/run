@@ -1,0 +1,23 @@
+#!/bin/sh
+# Starts The Ai Thing. If a new version did not come up in 3 tries, this puts the one before back.
+# It is a separate script so that a broken program cannot break the way back.
+cd "$1" || exit 1
+if [ -f trying ]; then
+  read -r what n sha < trying || true
+  n=$((${n:-0} + 1))
+  if [ "$n" -gt 3 ]; then
+    case "$what" in
+      app) [ ! -f the-ai-thing.old ] || mv -f the-ai-thing.old the-ai-thing ;;
+      web) rm -rf web; [ ! -d web.old ] || mv web.old web ;;
+    esac
+    echo "$sha" > bad
+    rm -f trying
+    sync
+    echo "went back to the version before"
+    # A broken page cannot load the old one by itself.
+    systemctl --no-block restart chromium-kiosk 2>/dev/null || true
+  else
+    echo "$what $n $sha" > trying.new && mv -f trying.new trying
+  fi
+fi
+exec ./the-ai-thing -dir "$@"

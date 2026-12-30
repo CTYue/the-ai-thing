@@ -62,6 +62,23 @@ func selfTest() -> Bool {
     check(Waiting.at(ask) == .nothing && Waiting.at(ask + "? for shortcuts") == .nothing && Waiting.choosing("Proceed?\n  1. Yes\n❯ 2. Yes, and don't ask again"), "never types into a choice")
     check(Waiting.at("~/code ❯ ") == .nothing && Waiting.at("me@mac ~ % ") == .nothing && Waiting.at("❯ ") == .nothing && Waiting.at("$ ls\nREADME.md\nme@mac ~ % ") == .nothing, "never types at a shell prompt")
     check(Waiting.at("Continue connecting (yes/no/[fingerprint])? ") == .question && Waiting.at("Delete old files?") == .question, "answers a program's question")
+    for foot in ["  ⏵⏵ auto mode on · 1 shell · ← for agents · ↓ to manage", "  ⏵⏵ accept edits on · 2 shells", "  1 shell · something new", ""] {
+        let bare = "⏺ Done\n\(line)\n❯\(nb)\n\(line)\n\(foot)"
+        check(Waiting.at(bare) == .box && pick("send", bare) == "Sent your message" && pick("stop", bare) == nil, "knows Claude Code's box above “\(foot)”")
+        check(Waiting.at("\(line)\n❯\(nb)first\n  second\n\(line)\n\(foot)") == .box, "also with two lines written in it")
+    }
+    let old = "\(line)\n❯\(nb)\n\(line)\n"
+    check(Waiting.at(old + "me@mac ~ % ") == .nothing && Waiting.at(old + "~/code ❯ ") == .nothing && pick("send", old + "me@mac ~ % ") == nil, "an old box above a shell prompt does not count")
+    check(Program.of("Ss   login\nS    -zsh\nS+   claude\nS+   caffeinate\n") == .claude && Program.of("S+   /opt/homebrew/bin/codex") == .codex, "asks macOS what is running")
+    check(Program.of("Ss   login\nS+   -zsh\n") == .prompt && Program.of("S    -zsh\nT    claude\nS+   ssh") == .unknown && Program.of("") == .unknown, "knows a prompt, and when it cannot tell")
+    check(Waiting.at(empty, .prompt) == .nothing && Waiting.at("Really?", .prompt) == .nothing, "never types at a prompt, whatever the screen shows")
+    let odd = "❯ old message\n⏺ Done\n\(line)\n❯\(nb)\n\(line)\nnew footer without indent"
+    check(Waiting.at(odd) == .nothing && Waiting.at(odd, .claude) == .box, "knows Claude Code's box when its bottom line is new")
+    check(Waiting.at("❯ old message\n⏺ Pick a theme", .claude) == .nothing && Waiting.at(ask, .claude) == .nothing, "an earlier message is not the box")
+    let long = "\(line)\n❯\(nb)I know this\n  is long\n\(line)\n  ⏵⏵ auto mode on"
+    check(Waiting.draft(long) == "Iknowthisislong" && Waiting.draft(empty) == "", "reads every line of a message")
+    check(Waiting.added("Iknow", "Iknowno") == 2 && Waiting.added("Iknow", "Ino" + "know") == 2 && Waiting.added("", "hi") == 2 && Waiting.added("ab", "ab") == 0, "finds the words that were added")
+    check(Waiting.added("Trythis", "hello") == nil && Waiting.added("hello", "hell") == nil, "sees when the old text is gone")
     check(Waiting.at("Password:") == .nothing, "never types into a password")
     check(Watcher.judge(screen: idle, app: term) == .idle && Watcher.judge(screen: empty, app: term) == .working, "an empty box is not a question")
 
@@ -70,6 +87,30 @@ func selfTest() -> Bool {
                        ["t": "ping"], ["t": "result", "id": 1], ["t": "result", "id": 2], ["t": "state", "v": 2], ["t": "ping"]] { box.add(m) }
     var order: [String] = []
     while let m = box.next() { order.append((m["t"] as! String) + ((m["v"] ?? m["id"] ?? m["key"]).map { "\($0)" } ?? "")) }
+    let part = { (k: String, n: Int) in Package.Part(kind: k, data: Data(repeating: 7, count: n), sha: k) }
+    let pack = Package(info: .init(code: "c2", web: "w2"), app: part("app", 10_000), web: part("web", 5_000))
+    check(pack.needed(code: "c1", web: "w2")?.kind == "app" && pack.needed(code: "c2", web: "w1")?.kind == "web" && pack.needed(code: "c2", web: "w2") == nil, "sends the smallest update")
+    let shelf = UserDefaults(suiteName: "local.aikeys.self-test")!
+    let up = Updater(pack, store: shelf)
+    var out: [Message] = []
+    up.send = { out.append($0) }
+    up.up(["code": "c1", "web": "w1"])
+    check(out.isEmpty && up.menu(over: "bt").action != nil, "an update waits for your click")
+    up.start()
+    up.got(["t": "upd", "sha": "app", "at": 3600, "start": true])
+    check(out.dropFirst().compactMap { $0["at"] as? Int } == [3600, 5400, 7200, 9000], "goes on where it stopped")
+    up.got(["t": "upd", "sha": "app", "at": 10_000, "done": true]); out = []
+    up.tick(quiet: false)
+    check(out.isEmpty, "does not restart while you are busy")
+    up.tick(quiet: true)
+    check(out.first?["t"] as? String == "updgo", "restarts in a quiet moment")
+    up.down(); up.up(["code": "c2", "web": "w2", "trying": true])
+    check(up.phase == .restarting, "a new version is not final until it works")
+    up.down(); up.up(["code": "c1", "web": "w1", "bad": "app"])
+    check(up.menu(over: "bt").action == "Try the Update Again", "says when the AI Thing went back")
+    up.down(); up.up(nil)
+    check(up.menu(over: "bt").action == nil, "an old device program needs USB first")
+    shelf.removePersistentDomain(forName: "local.aikeys.self-test")
     check(order == ["result1", "result2", "state2", "ping", "icona", "artnew"], "answers go before pictures, old states are dropped")
     check(box.isEmpty, "outbox empties")
 
@@ -153,7 +194,19 @@ func selfTest() -> Bool {
             if let out { _ = try? signs.keep(out, words: "") }
         }
     }
-    check(signs.recent.count == 5 && (try? FileManager.default.contentsOfDirectory(atPath: spot.path).count) == 5, "keeps the last five pictures")
+    func files() -> Int { (try? FileManager.default.contentsOfDirectory(atPath: spot.path).count) ?? 0 }
+    let one = photo(800, 480), two = photo(700, 480)
+    if let a = Placing().draw(one).flatMap(Icon.screen), let b = Placing().draw(two).flatMap(Icon.screen), let x = try? signs.keep(a, words: "") {
+        signs.show(x)
+        check(files() == 1 && signs.jpeg(a.key) == a.jpeg, "holds only the picture that is up")
+        if var y = try? signs.keep(b, words: "") {
+            y.until = Date().addingTimeInterval(0.2); signs.show(y)
+            check(files() == 1 && signs.jpeg(b.key) != nil, "a new picture replaces the old one")
+            usleep(300_000)
+            signs.off(signs.now?.n ?? y.n + 1); signs.tidy()
+            check(files() == 0, "no picture outlives its sign")
+        }
+    }
     print(bad == 0 ? "All Mac checks passed" : "\(bad) failed")
     return bad == 0
 }

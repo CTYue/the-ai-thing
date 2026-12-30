@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/tar"
 	"bytes"
 	"crypto/rand"
 	"encoding/base64"
@@ -10,6 +11,7 @@ import (
 	mrand "math/rand"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -282,10 +284,51 @@ func TestSignPictureArrivesInPartsAndStays(t *testing.T) {
 	if h.pics.add("bb22", big, 0, 1) || h.pics.has("bb22") || h.pics.file("../aa11") != "" {
 		t.Fatal("accepted a bad picture")
 	}
-	for i := 0; i < 9; i++ {
-		h.pics.add("p"+string(rune('0'+i)), "aGk=", 0, 1)
+	h.pics.add("cc33", "aGk=", 0, 1)
+	say(msg{"t": "state", "sign": msg{"n": 6, "pic": "cc33"}})
+	if h.pics.has("aa11") || !h.pics.has("cc33") {
+		t.Fatal("an old picture was kept")
 	}
-	if k := h.pics.keys(); len(k) != maxPictures || !h.pics.has("p8") {
-		t.Fatalf("store not kept small: %v", k)
+	say(msg{"t": "state"})
+	part(0, "la")
+	part(1, "te")
+	if k := h.pics.keys(); len(k) != 0 {
+		t.Fatalf("kept after the sign ended: %v", k)
+	}
+}
+
+func TestUpdateKeepsOutWhatDoesNotBelong(t *testing.T) {
+	root, _ := fs.Sub(web, "web")
+	u := &updater{quit: func() {}}
+	u.open(t.TempDir(), root)
+	good := strings.Repeat("ab", 32)
+	if u.offer("web", good, 9)["err"] == nil {
+		t.Fatal("took an update without a way back")
+	}
+	os.WriteFile(u.path("run"), nil, 0o755)
+	for _, bad := range []msg{u.offer("web", "../../etc/passwd", 9), u.offer("other", good, 9), u.offer("app", good, 1<<40)} {
+		if bad["err"] == nil {
+			t.Fatalf("accepted %v", bad)
+		}
+	}
+	if m := u.offer("web", good, 4); m["at"] != int64(0) {
+		t.Fatal(m)
+	}
+	u.take(good, 0, "aGk=")
+	if m := u.take(good, 0, "aGk="); m["start"] == nil || m["at"] != int64(2) {
+		t.Fatalf("a repeated part was added twice: %v", m)
+	}
+	if m := u.take(good, 2, "aGk="); m["damaged"] == nil || m["at"] != 0 {
+		t.Fatalf("a wrong file was accepted: %v", m)
+	}
+	for _, name := range []string{"../out", "/etc/x", "a/../../x"} {
+		var b bytes.Buffer
+		w := tar.NewWriter(&b)
+		w.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: 1, Typeflag: tar.TypeReg})
+		w.Write([]byte("x"))
+		w.Close()
+		if u.prepareWeb(&b) == nil {
+			t.Fatalf("wrote outside its folder: %s", name)
+		}
 	}
 }

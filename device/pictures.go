@@ -5,13 +5,12 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 )
 
-const maxPictures, maxPictureSize = 6, 150_000
+const maxPictureSize = 150_000
 
-// pictures keeps the photos shown as signs on disk. They arrive in parts.
+// pictures holds the photo of the sign that is up, on disk so it survives a restart. It arrives in parts.
 type pictures struct {
 	dir, key string
 	part     []byte
@@ -50,25 +49,17 @@ func (p *pictures) add(key, data string, i, n int) bool {
 		log.Printf("pictures: %v", err)
 		return false
 	}
-	p.prune(key)
 	return true
 }
 
-func (p *pictures) prune(keep string) {
-	type old struct {
-		key string
-		at  int64
-	}
-	var all []old
+// only removes every picture but this one.
+func (p *pictures) only(keep string) {
 	for _, k := range p.keys() {
-		if s, err := os.Stat(filepath.Join(p.dir, k+".jpg")); err == nil && k != keep {
-			all = append(all, old{k, s.ModTime().UnixNano()})
+		if k != keep {
+			if err := os.Remove(filepath.Join(p.dir, k+".jpg")); err != nil {
+				log.Printf("pictures: %v", err)
+			}
 		}
-	}
-	sort.Slice(all, func(a, b int) bool { return all[a].at < all[b].at })
-	for len(all) > maxPictures-1 {
-		_ = os.Remove(filepath.Join(p.dir, all[0].key+".jpg"))
-		all = all[1:]
 	}
 }
 

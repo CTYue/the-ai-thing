@@ -14,12 +14,18 @@ fi
 export GOPATH="$ROOT/.tools/gopath" PATH="$ROOT/.tools/go/bin:$PATH"
 APP="build/The AiThing.app"
 mkdir -p "$APP/Contents/MacOS"
-(cd device && go vet ./... && go test ./... && GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o ../build/the-ai-thing .) & dev=$!
+# Names the Go sources, so an update can tell a new program from new screen files only.
+CODE=$(cd device && ls *.go go.mod go.sum | grep -v _test.go | LC_ALL=C sort | xargs shasum -a 256 | { cat; echo "$GO_VERSION"; } | shasum -a 256 | cut -c1-64)
+FLAGS="-s -w -X main.code=$CODE"
+(cd device && go vet ./... && go test ./... && GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags="$FLAGS" -o ../build/the-ai-thing . &&
+  go build -trimpath -ldflags="$FLAGS" -o ../build/the-ai-thing-mac .) & dev=$!
 swiftc -O -target arm64-apple-macosx15.0 mac/Sources/*.swift -o "$APP/Contents/MacOS/AIKeys" & mac=$!
 wait $dev; wait $mac
 "$APP/Contents/MacOS/AIKeys" --self-test
 cp mac/Info.plist "$APP/Contents/Info.plist"
 mkdir -p "$APP/Contents/Resources"
+mkdir -p "$APP/Contents/Resources/device"
+build/the-ai-thing-mac -pack "$APP/Contents/Resources/device" build/the-ai-thing   # for updates over Bluetooth
 cp mac/nowplaying.js mac/icon/AppIcon.icns "$APP/Contents/Resources/"
 # A stable local signature, so macOS keeps the Accessibility permission across rebuilds.
 KC="$ROOT/.tools/signing.keychain-db"

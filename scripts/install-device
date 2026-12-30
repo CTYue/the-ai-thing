@@ -19,15 +19,19 @@ got=$(on_device "sha256sum $REMOTE/$NAME.new" | cut -d' ' -f1)
 [ "$want" = "$got" ] || { echo "The copy was damaged. Nothing was switched on." >&2; exit 1; }
 on_device "umask 077; cat > $REMOTE/secret" < "$CONF/secret"
 on_device "cat > $REMOTE/kiosk-env.block" < device/kiosk-env
+on_device "cat > $REMOTE/run.new && chmod 755 $REMOTE/run.new" < device/run
 # Keep any kiosk-env you already had, and replace only our own block.
 on_device "set -e
   cd /opt/nocturne; touch kiosk-env
   $STRIP kiosk-env > kiosk-env.new
   cat $REMOTE/kiosk-env.block >> kiosk-env.new
   sh -n kiosk-env.new
-  mv $REMOTE/$NAME.new $REMOTE/$NAME; mv kiosk-env.new kiosk-env
-  echo keys > $REMOTE/mode; sync
+  sh -n $REMOTE/run.new
   systemctl stop $NAME ai-keys 2>/dev/null || true
+  # What came over Bluetooth before is older than this.
+  rm -rf $REMOTE/trying $REMOTE/bad $REMOTE/update $REMOTE/web $REMOTE/web.old $REMOTE/web.new $REMOTE/$NAME.old
+  mv $REMOTE/run.new $REMOTE/run; mv $REMOTE/$NAME.new $REMOTE/$NAME; mv kiosk-env.new kiosk-env
+  echo keys > $REMOTE/mode; sync
   systemctl restart chromium-kiosk"
 # The old folder goes only once the new program answers.
 on_device "for i in \$(seq 1 60); do systemctl is-active --quiet $NAME && wget -q -T 1 -O /dev/null http://127.0.0.1:8090/ && { rm -rf $OLD; exit 0; }; sleep 1; done; exit 1" ||

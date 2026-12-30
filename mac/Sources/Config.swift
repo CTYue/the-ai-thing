@@ -51,7 +51,10 @@ struct Config: Codable {
     static let yes = ["Allow once", "Allow", "Approve", "Approve once",
                       "Yes", "Yes, allow", "Yes, proceed", "Accept", "Confirm", "Continue", "允许", "批准", "确认", "继续"]
     static let no = ["Deny", "Reject", "Decline", "Don't allow", "No", "Skip", "Cancel", "拒绝", "不允许", "取消"]
-    static let claudeCode = #"(?i)(\? for shortcuts|shift\+tab to cycle)"#
+    // Claude Code's bottom line changes with what it is doing, so its message box counts too: a line between
+    // two long rules, with only indented lines below. At a shell prompt the last line is not indented.
+    static let claudeBox = #"\? for shortcuts|shift\+tab to cycle|[⏵⏸]+ [a-z ]+ on ·|↓ to manage|─{20,}\s*\n[\s│|]*[❯›>][^\n]*\n(?:[^\n]*\n){0,8}?─{20,}[─\s]*?(?:\n {2}[^\n]*)*\s*\z"#
+    static let claudeCode = "(?i)(\(claudeBox))"
     static let send = ["Send", "Send message", "Send prompt", "Submit", "发送", "发送消息"]
     static let stop = ["Stop response", "Stop generating", "Stop streaming", "Stop", "Interrupt", "停止"]
 
@@ -90,7 +93,7 @@ struct Config: Codable {
                 Rule(answer: "yes"),
             ],
             // Never while a numbered choice is showing: there, Return would approve it.
-            "send": [Rule(when: #"(?is)\A(?!.*[❯›>]\s*\d\.\s).*(\? for shortcuts|shift\+tab to cycle|context left)"#,
+            "send": [Rule(when: #"(?is)\A(?!.*[❯›>]\s*\d\.\s).*("# + claudeBox + "|context left)",
                           keys: ["return"], say: "Sent your message")],
             "no": [
                 Rule(when: #"(?m)^[\s│|❯›>]*\d\.\s*(Yes|No)\b"#, keys: ["escape"], say: "Declined"),
@@ -99,7 +102,7 @@ struct Config: Codable {
             ],
             "stop": [Rule(when: #"(?i)esc to (interrupt|cancel)"#, keys: ["escape"], say: "Interrupted"),
                      // Not in an idle Claude Code or Codex, where a second Ctrl+C quits.
-                     Rule(when: #"(?is)\A(?!.*(\? for shortcuts|shift\+tab to cycle|context left|[❯›>]\s*\d\.\s))"#,
+                     Rule(when: #"(?is)\A(?!.*("# + claudeBox + #"|context left|[❯›>]\s*\d\.\s))"#,
                           keys: ["ctrl+c"], say: "Sent Ctrl+C")],
         ]),
     ] + [("cursor", "Cursor", "com.todesktop.230313mzl4w4u92"), ("devin", "Devin", "com.exafunction.windsurf"),
