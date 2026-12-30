@@ -2,6 +2,14 @@
 
 Turns a Spotify Car Thing running [Nocturne](https://github.com/usenocturne/nocturne) 4.1 into a four-key control pad for AI apps on a Mac: **Audio, YES, NO, STOP**. It connects over USB or Bluetooth.
 
+![The keys Audio, Yes, No and Stop above a panel showing the song that is playing](docs/screenshots/song.png)
+
+| Pick an AI app | It needs your answer | It is listening |
+|---|---|---|
+| ![A row of AI apps with Claude selected, at night](docs/screenshots/apps.png) | ![Muse is marked Answer me and the bar is yellow, in the rain](docs/screenshots/answer.png) | ![The Audio key says Listening and shows a waveform](docs/screenshots/listening.png) |
+
+The screens show sample content. The background follows your local weather.
+
 This is an early personal project, tested with one Car Thing and one Mac (Apple silicon, macOS 27). The device froze once during development and the cause is unknown. Use it at your own risk.
 
 ## Set up
