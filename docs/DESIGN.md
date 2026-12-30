@@ -4,7 +4,7 @@ The [README](../README.md) covers setup and daily use. This file explains why th
 
 ## Names
 
-The project is called The Ai Thing. The Mac app is called The AiThing. It began as AI Keys, and internal names keep that: the bundle id `local.aikeys.mac`, the device program `aikeysd`, and the folders `~/.config/ai-keys` and `/opt/nocturne/ai-keys`. Changing them would lose pairing, settings and macOS permissions.
+The project is called The Ai Thing. The Mac app is called The AiThing. On the Car Thing the folder, program and service are all called `the-ai-thing`, and settings on the Mac are in `~/.config/the-ai-thing`. It began as AI Keys. The installer and the Mac app move data over from the old names. Only the bundle id `local.aikeys.mac`, the executable `AIKeys` and the local signing certificate keep the old name, because changing them would lose every macOS permission.
 
 ## Working agreement
 
@@ -24,6 +24,10 @@ New visual ideas are shown as an HTML page first, discussed, and built only afte
 | The panel has two sides, the song and the AI apps | Both are needed while music plays. One long mixed panel had no room for titles |
 | The dial controls the side you see | Volume alone left no way to reach the AI apps |
 | The app row marks only what the Mac confirms | The marked app must always be the one that receives Yes |
+| A sign is one pane of glass with lit tube letters. Colored glass is the other style | The user first chose colored glass, then preferred the tubes. The pane does not bend the sky, because that halves the frame rate. The glow is blurred once and only fades |
+| A sign can end by itself | The user asked for it. The Mac sends the time left, not the time of day, because the device's clock is wrong. The device counts down alone, so it also works while the Mac sleeps |
+| The small line names the day, never "tomorrow" | "Back tomorrow" would be wrong after midnight |
+| Do Not Disturb is red | The user asked for it. Red already means stop |
 | No browser focus outline | It drew a yellow rectangle around touched keys. Touched buttons are never focused |
 
 A question from the AI opens the AI side by itself. When it is answered, the song returns if it was showing before.
@@ -44,7 +48,7 @@ Yes, No and Stop act on release, so a swipe can start on them without pressing t
 ## Parts
 
 ```
-Mac app (Swift)  <-- USB or Bluetooth, encrypted -->  aikeysd (Go)  <-- HTTP on the device -->  page (HTML)
+Mac app (Swift)  <-- USB or Bluetooth, encrypted -->  the-ai-thing (Go)  <-- HTTP on the device -->  page (HTML)
 ```
 
 | File | Job |
@@ -66,8 +70,8 @@ Mac app (Swift)  <-- USB or Bluetooth, encrypted -->  aikeysd (Go)  <-- HTTP on 
 
 Each message is JSON sealed with AES-256-GCM, at most 8 KB. USB is preferred when both links are up. Presses are never queued: a Yes pressed while disconnected must not arrive later. Counters and fresh random values per session stop replays.
 
-- Mac to device: `state`, `icon` (one picture), `art` (a cover in parts of 5,000 bytes), `result` (answer to a press).
-- Device to Mac: `press` with an action, `target` with a direction or an app id.
+- Mac to device: `state` (with `sign` while one is up), `icon` (one picture), `pic` (a photo for a sign, in parts, kept in `pictures/`), `art` (a cover in parts of 5,000 bytes), `result` (answer to a press).
+- Device to Mac: `press` with an action, `unsign` with the number of the sign that was touched, `target` with a direction or an app id.
 - The page reads `/events` and posts to `/do/{action}` and `/pick/{app}`. The device announces a picture only once it has arrived.
 
 ## Safety rules
@@ -77,6 +81,7 @@ Each message is JSON sealed with AES-256-GCM, at most 8 KB. USB is preferred whe
 - A question from an app you did not pick is never answered blind. The first Yes or No shows it, the second answers.
 - Sending is a separate control, and "Sent" appears only after the message box has emptied.
 - In code editors, keys only click buttons and never type.
+- The touch that takes down a sign does nothing else, and touches in the next 0.7 seconds are ignored too.
 - When a chosen app closes, the target goes back to Auto.
 - Song titles, covers and voice loudness stay between the Mac and the Car Thing. Weather sends only a rounded location.
 
@@ -97,6 +102,9 @@ Each message is JSON sealed with AES-256-GCM, at most 8 KB. USB is preferred whe
 - The Mac icon (`mac/icon/`) is drawn in `icon.svg` and shows the device in front of the sunny forest, with a white play button as its dial. `AppIcon.icns` leaves out the 16 and 32 pixel pictures: macOS 27 put those on a gray plate, and shrinks the large one cleanly.
 - The device's clock is wrong, so the page uses time differences, never the Mac's time of day.
 
+- **macOS 27.3 allows apps one by one.** `AXIsProcessTrusted` is true once any app is allowed, and keys posted without a destination are silently dropped. Ask with `kAXTrustedCheckOptionTargetBundleIdentifier` for each app, and send keys with `postToPid`.
+- **Never say "Sent" without looking.** The dial claimed success in Terminal while macOS dropped its Return. It now waits for the box to empty.
+
 ## Checks
 
 `scripts/build` runs the Go tests and the Mac app's `--self-test`. `--inspect` lists what The Ai Thing can see in each app without pressing anything.
@@ -105,6 +113,7 @@ Each message is JSON sealed with AES-256-GCM, at most 8 KB. USB is preferred whe
 
 ## Not proven yet
 
+- Signs chosen by hand from the Mac menu and the two sign windows. On 2026-12-29 the Car Thing showed a sign and a picture at 60 frames per second in the rain, one touch took each down, and a 57 KB picture took about 25 seconds over Bluetooth.
 - **One freeze.** The Car Thing froze 3 to 9 minutes after the first glass version was installed on 2026-12-29. The cause is unknown. Later runs of 20 and about 17 minutes were fine.
 - Stopping real dictation with the invisible window.
 - Audio in Muse after the cursor fix, and song details and covers from Spotify.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds build/aikeysd (Car Thing) and build/The AiThing.app (Mac).
+# Builds build/the-ai-thing (Car Thing) and build/The AiThing.app (Mac).
 . "$(dirname "$0")/common.sh"
 cd "$ROOT"
 GO_VERSION=1.27.5
@@ -14,7 +14,7 @@ fi
 export GOPATH="$ROOT/.tools/gopath" PATH="$ROOT/.tools/go/bin:$PATH"
 APP="build/The AiThing.app"
 mkdir -p "$APP/Contents/MacOS"
-(cd device && go vet ./... && go test ./... && GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o ../build/aikeysd .) & dev=$!
+(cd device && go vet ./... && go test ./... && GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o ../build/the-ai-thing .) & dev=$!
 swiftc -O -target arm64-apple-macosx15.0 mac/Sources/*.swift -o "$APP/Contents/MacOS/AIKeys" & mac=$!
 wait $dev; wait $mac
 "$APP/Contents/MacOS/AIKeys" --self-test
@@ -39,4 +39,4 @@ fi
 security unlock-keychain -p "$(cat .tools/signing.pass)" "$KC"
 ID=$(openssl x509 -in .tools/signing.crt -noout -fingerprint -sha1 | sed 's/.*=//; s/://g')
 codesign --force --sign "$ID" --keychain "$KC" "$APP"
-echo "Built $APP and build/aikeysd"
+echo "Built $APP and build/the-ai-thing"

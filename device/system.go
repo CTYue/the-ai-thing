@@ -97,5 +97,5 @@ func backToNocturne(dir string) error {
 	if out, err := exec.Command("systemctl", "--no-block", "restart", "chromium-kiosk").CombinedOutput(); err != nil {
 		return fmt.Errorf("%v %s", err, out)
 	}
-	return exec.Command("systemctl", "--no-block", "stop", "ai-keys").Run()
+	return exec.Command("systemctl", "--no-block", "stop", "the-ai-thing").Run()
 }

@@ -11,7 +11,8 @@ import sys
 s=open('device/web/index.html').read()
 tag='<script src="sky.js"></script>\n'; assert s.count(tag)==1
 s=s.replace('<script src="glass.js"></script>\n','').replace('makeLenses();\n','')
-s=s.replace(tag,'').replace('<script>','<script>'+open('device/web/sky.js').read()+'\n',1)
+s=s.replace('<script src="sign.js"></script>\n','')
+s=s.replace(tag,'').replace('<script>','<script>'+open('device/web/sky.js').read()+open('device/web/sign.js').read()+'\n',1)
 s=s.replace('<script>','''<script>const L=[];window.fetch=async u=>{L.push(u.slice(4));return {json:async()=>({ok:true,id:L.length})}};
 class EventSource{constructor(){setTimeout(()=>this.onmessage({data:'{"t":"state","link":"usb","name":"x"}'}),10)}}
 ''',1).replace('</script>','''
@@ -39,12 +40,23 @@ for(const k of ["m_prev","m_play","m_next"])await step("tap "+k,async()=>$(k).cl
 await step("tap panel",async()=>$("footer").click());
 await step("button 3, 4",async()=>{for(const n of "34"){K("keydown",n);K("keyup",n);await W(50)}});
 await step("dial left",async()=>Wh(-1));
+const St=o=>src.onmessage({data:JSON.stringify({t:"state",link:"usb",name:"x",...o})}),up=()=>out.push("   sign "+(Sign.on?"up":"down")),brb={n:7,id:"brb",words:"Be right back",color:"#d96a00"};
+await step("sign: first press of 2",async()=>{St({sign:brb});up();K("keydown","2");K("keyup","2");up()});
+await step("sign: Mac still sends it",async()=>{St({sign:brb});up()});await W(500);
+await step("then button 2 works",async()=>{St({});K("keydown","2");K("keyup","2")});
+await step("sign: dial spun fast",async()=>{St({sign:{...brb,n:8}});for(let i=0;i<8;i++){Wh(1);await W(70)}up()});await W(800);
+await step("sign: touch where Yes is",async()=>{St({sign:{...brb,n:9}});const y=$("yes");y.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true}));y.dispatchEvent(new PointerEvent("pointerup",{bubbles:true}));y.click();up()});await W(800);
+await step("sign: Mac asleep",async()=>{St({sign:{...brb,n:10}});src.onmessage({data:'{"t":"state","link":""}'});up()});
+await step("sign: turned off on the Mac",async()=>{St({});up()});
+await step("sign: ends by itself",async()=>{St({sign:{...brb,n:11,left:900}});up();await W(2100);up()});await W(800);
+await step("sign: ends while the Mac is away",async()=>{St({sign:{...brb,n:12,left:900}});src.onmessage({data:'{"t":"state","link":""}'});up();await W(2100);up()});await W(800);
+await step("sign: 40 days stays",async()=>{St({sign:{...brb,n:13,left:40*864e5}});await W(1500);up();St({})});
 document.title="done";document.body.innerHTML="<pre>"+out.join("\\n")+"</pre>"})()</script>''',1)
 open(sys.argv[1]+'/shot/hold.html','w').write(s)
 P
-"$CHROME" --headless=new --user-data-dir=$T/chrome --virtual-time-budget=30000 --dump-dom "file://$T/shot/hold.html" > $T/hold.out 2>/dev/null & p=$!
-for i in $(seq 1 30); do grep -q '</html>' $T/hold.out && break; sleep .5; done; kill $p 2>/dev/null; wait $p 2>/dev/null
+"$CHROME" --headless=new --user-data-dir=$T/chrome --virtual-time-budget=60000 --dump-dom "file://$T/shot/hold.html" > $T/hold.out 2>/dev/null & p=$!
+for i in $(seq 1 60); do grep -q '</html>' $T/hold.out && break; sleep .5; done; kill $p 2>/dev/null; wait $p 2>/dev/null
 sed -n '/<pre>/,/<\/pre>/p' $T/hold.out | sed 's/<[^>]*>//g' > $T/got
 cat $T/got
-grep -q '^dial left' $T/got || { echo "The page did not finish." >&2; exit 1; }
+grep -q '^sign: 40 days' $T/got || { echo "The page did not finish." >&2; exit 1; }
 

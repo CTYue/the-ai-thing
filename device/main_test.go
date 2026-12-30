@@ -228,3 +228,64 @@ func TestPicturesSurviveARestart(t *testing.T) {
 		t.Fatalf("store not kept small: %d in memory, %d files", len(h.icons), len(f))
 	}
 }
+
+func TestSignCountsDownWithoutTheMac(t *testing.T) {
+	secret := bytes.Repeat([]byte{7}, 32)
+	h := newHub(secret)
+	var got [][]byte
+	l := h.addLink("bt", func(f []byte) error { got = append(got, f); return nil })
+	hi := hello()
+	h.receive(l, hi)
+	c := client(secret, hi, got[0])
+	b, _ := json.Marshal(msg{"t": "state", "sign": msg{"n": 5, "left": 60000}})
+	h.receive(l, c.seal(b))
+	left := func() int64 { return h.snapshotLocked()["sign"].(msg)["left"].(int64) }
+	if v := left(); v > 60000 || v < 59000 {
+		t.Fatalf("left %d", v)
+	}
+	h.stateAt = h.stateAt.Add(-45 * time.Second)
+	if v := left(); v > 15000 || v < 14000 {
+		t.Fatalf("left %d after 45 s", v)
+	}
+	h.stateAt = h.stateAt.Add(-time.Hour)
+	if v := left(); v != 0 {
+		t.Fatalf("left %d after the end", v)
+	}
+}
+
+func TestSignPictureArrivesInPartsAndStays(t *testing.T) {
+	dir, secret := t.TempDir(), bytes.Repeat([]byte{7}, 32)
+	h := newHub(secret)
+	h.pics.open(dir)
+	var got [][]byte
+	l := h.addLink("bt", func(f []byte) error { got = append(got, f); return nil })
+	hi := hello()
+	h.receive(l, hi)
+	c := client(secret, hi, got[0])
+	say := func(m msg) { b, _ := json.Marshal(m); h.receive(l, c.seal(b)) }
+	say(msg{"t": "state", "sign": msg{"n": 5, "pic": "aa11"}})
+	sign := func() msg { return h.snapshotLocked()["sign"].(msg) }
+	if sign()["wait"] != true {
+		t.Fatal("picture announced before it arrived")
+	}
+	part := func(i int, s string) {
+		say(msg{"t": "pic", "key": "aa11", "i": i, "n": 2, "d": base64.StdEncoding.EncodeToString([]byte(s))})
+	}
+	part(1, "lost start")
+	part(0, "he")
+	part(1, "llo")
+	if b, _ := os.ReadFile(h.pics.file("aa11")); string(b) != "hello" || sign()["wait"] != nil {
+		t.Fatalf("got %q", b)
+	}
+	h.pics.add("../evil", "aGk=", 0, 1)
+	big := base64.StdEncoding.EncodeToString(make([]byte, maxPictureSize+1))
+	if h.pics.add("bb22", big, 0, 1) || h.pics.has("bb22") || h.pics.file("../aa11") != "" {
+		t.Fatal("accepted a bad picture")
+	}
+	for i := 0; i < 9; i++ {
+		h.pics.add("p"+string(rune('0'+i)), "aGk=", 0, 1)
+	}
+	if k := h.pics.keys(); len(k) != maxPictures || !h.pics.has("p8") {
+		t.Fatalf("store not kept small: %v", k)
+	}
+}

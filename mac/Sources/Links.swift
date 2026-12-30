@@ -48,7 +48,7 @@ struct Outbox {
     mutating func add(_ m: Message) {
         let t = m["t"] as? String
         switch t {
-        case "icon": later.append(m)
+        case "icon", "pic": later.append(m)
         case "art":
             later.removeAll { $0["t"] as? String == "art" && $0["key"] as? String != m["key"] as? String }
             later.append(m)
@@ -146,7 +146,7 @@ final class USBLink: Link {
 
     /// The Car Thing gives this Mac an address in 10.42.1.0/24 and itself takes .2 of that /29.
     static func deviceAddress() -> (String, UInt16)? {
-        if let t = ProcessInfo.processInfo.environment["AIKEYS_USB"]?.split(separator: ":"), t.count == 2, let p = UInt16(t[1]) {
+        if let t = ProcessInfo.processInfo.environment["AITHING_USB"]?.split(separator: ":"), t.count == 2, let p = UInt16(t[1]) {
             return (String(t[0]), p)
         }
         var list: UnsafeMutablePointer<ifaddrs>?
@@ -224,7 +224,7 @@ final class BluetoothLink: Link {
 
     override init(name: String, secret: Data) {
         super.init(name: name, secret: secret)
-        if ProcessInfo.processInfo.environment["AIKEYS_NO_BLUETOOTH"] == nil {
+        if ProcessInfo.processInfo.environment["AITHING_NO_BLUETOOTH"] == nil {
             proxy = BluetoothProxy(self)
             central = CBCentralManager(delegate: proxy, queue: .main)
         }

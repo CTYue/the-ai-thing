@@ -5,7 +5,7 @@ enum Busy: String { case idle = "", working, needs }
 /// Watches the open AI apps for questions, and the current one for work: a Stop button means it is working, an approval button means it needs you.
 /// Reads control names only, off the main thread because big windows are slow to read.
 final class Watcher {
-    private let queue = DispatchQueue(label: "aikeys.watcher", qos: .utility)
+    private let queue = DispatchQueue(label: "theaithing.watcher", qos: .utility)
     private(set) var busy = Busy.idle
     private var watching = "", quiet = 0
     var target: (() -> (app: AIApp, pid: pid_t, bundle: String)?)?

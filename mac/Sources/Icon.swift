@@ -52,6 +52,13 @@ struct Icon {
         g.interpolationQuality = .high
         draw(g)
         guard let small = g.makeImage() else { return nil }
+        return pack(small, limit)
+    }
+
+    /// A picture for the whole screen.
+    static func screen(_ i: CGImage) -> Icon? { pack(i, 70000) }
+
+    private static func pack(_ small: CGImage, _ limit: Int) -> Icon? {
         // The Car Thing accepts messages up to 8 KB; base64 adds a third.
         for q in [0.85, 0.7, 0.5, 0.3, 0.15] {
             let d = NSMutableData()

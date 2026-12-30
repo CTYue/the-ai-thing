@@ -2,28 +2,34 @@
 # Puts The Ai Thing on a USB-connected Car Thing running Nocturne, and pairs it with this Mac.
 . "$(dirname "$0")/common.sh"
 cd "$ROOT"
-[ -x build/aikeysd ] || { echo "Run scripts/build first." >&2; exit 1; }
+[ -x build/the-ai-thing ] || { echo "Run scripts/build first." >&2; exit 1; }
 DEVICE=$(find_device)
 require_nocturne
-CONF="$HOME/.config/ai-keys"
+CONF="$HOME/.config/the-ai-thing"
+[ -d "$CONF" ] || [ ! -d "$HOME/.config/ai-keys" ] || mv "$HOME/.config/ai-keys" "$CONF"
 mkdir -p "$CONF"
 [ -s "$CONF/secret" ] || (umask 077; openssl rand -hex 32 > "$CONF/secret")
 
 echo "Copying to $DEVICE"
-on_device "mkdir -p $REMOTE && cat > $REMOTE/aikeysd.new && chmod 755 $REMOTE/aikeysd.new" < build/aikeysd
-want=$(shasum -a 256 build/aikeysd | cut -d' ' -f1)
-got=$(on_device "sha256sum $REMOTE/aikeysd.new" | cut -d' ' -f1)
+# Bring settings and saved pictures along from the old name.
+on_device "[ -d $REMOTE ] || [ ! -d $OLD ] || { cp -a $OLD $REMOTE.new && rm -f $REMOTE.new/aikeysd* && mv $REMOTE.new $REMOTE; }"
+on_device "mkdir -p $REMOTE && cat > $REMOTE/$NAME.new && chmod 755 $REMOTE/$NAME.new" < build/the-ai-thing
+want=$(shasum -a 256 build/the-ai-thing | cut -d' ' -f1)
+got=$(on_device "sha256sum $REMOTE/$NAME.new" | cut -d' ' -f1)
 [ "$want" = "$got" ] || { echo "The copy was damaged. Nothing was switched on." >&2; exit 1; }
 on_device "umask 077; cat > $REMOTE/secret" < "$CONF/secret"
 on_device "cat > $REMOTE/kiosk-env.block" < device/kiosk-env
 # Keep any kiosk-env you already had, and replace only our own block.
 on_device "set -e
   cd /opt/nocturne; touch kiosk-env
-  sed '/^# >>> ai-keys >>>\$/,/^# <<< ai-keys <<<\$/d' kiosk-env > kiosk-env.new
+  $STRIP kiosk-env > kiosk-env.new
   cat $REMOTE/kiosk-env.block >> kiosk-env.new
   sh -n kiosk-env.new
-  mv $REMOTE/aikeysd.new $REMOTE/aikeysd; mv kiosk-env.new kiosk-env
+  mv $REMOTE/$NAME.new $REMOTE/$NAME; mv kiosk-env.new kiosk-env
   echo keys > $REMOTE/mode; sync
-  systemctl stop ai-keys 2>/dev/null || true
+  systemctl stop $NAME ai-keys 2>/dev/null || true
   systemctl restart chromium-kiosk"
+# The old folder goes only once the new program answers.
+on_device "for i in \$(seq 1 60); do systemctl is-active --quiet $NAME && wget -q -T 1 -O /dev/null http://127.0.0.1:8090/ && { rm -rf $OLD; exit 0; }; sleep 1; done; exit 1" ||
+  { echo "The Car Thing has not started the new version yet. Check with scripts/device-mode status." >&2; exit 1; }
 echo "Done. The four keys should appear within about 20 seconds."

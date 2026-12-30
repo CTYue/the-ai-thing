@@ -99,6 +99,61 @@ func selfTest() -> Bool {
     check(mine.apps["claude"] == nil, "nothing is kept for an app back to its original buttons")
     check(Config.yes.allSatisfy { !Choices.lasting($0) } && Choices.lasting("Yes, and don’t ask again") && Choices.lasting("Allow all edits"), "tells lasting approvals apart")
     check(PanelState.name(47, .command) == "cmd+." && PanelState.name(0, []) == nil && PanelState.name(36, .shift) == nil && PanelState.name(53, []) == "escape", "records only safe shortcuts")
+
+    let suite = "local.aikeys.test", spot = FileManager.default.temporaryDirectory.appendingPathComponent("theaithing-\(UUID().uuidString)")
+    let ud = UserDefaults(suiteName: suite)!
+    defer { ud.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: spot) }
+    ud.removePersistentDomain(forName: suite)
+    let signs = Signs(store: ud, folder: spot)
+    check(signs.style == "tubes", "lit tubes unless you choose glass")
+    signs.style = "glass"
+    check(signs.style == "glass", "remembers the sign style")
+    signs.show(signs.sign("brb"))
+    let first = signs.now!.n
+    signs.show(signs.sign("dnd")); signs.off(first)
+    check(signs.now?.id == "dnd", "an old touch cannot take down a newer sign")
+    signs.off(signs.now?.n)
+    check(signs.now == nil && signs.sign("own").words.isEmpty, "a touch takes the sign down")
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+    func at(_ d: Int, _ h: Int, _ m: Int, _ s: Int = 0, month: Int = 12, year: Int = 2026) -> Date { cal.date(from: DateComponents(year: year, month: month, day: d, hour: h, minute: m, second: s))! }
+    func says(_ id: String, _ end: Date, from: Date, _ h: Locale.HourCycle = .oneToTwelve) -> String { var s = signs.sign(id); s.until = end; return s.line(now: from, calendar: cal, hours: h) }
+    let tue = at(29, 14, 30)
+    check(says("brb", at(29, 15, 0), from: tue) == "Back at 3:00 PM" && says("dnd", at(29, 15, 0), from: tue) == "Until 3:00 PM" && says("closed", at(29, 15, 0), from: tue) == "Opens at 3:00 PM", "writes the end time")
+    check(says("brb", at(30, 9, 0), from: tue) == "Back Wed at 9:00 AM" && says("dnd", at(30, 0, 5), from: at(29, 23, 55)) == "Until Wed, 12:05 AM", "names the day after midnight")
+    check(says("ooo", at(11, 9, 0, month: 1, year: 2027), from: tue) == "Back Mon, Jan 11 at 9:00 AM" && says("ooo", at(29, 15, 0), from: tue, .zeroToTwentyThree) == "Back at 15:00", "names the date, and follows a 24-hour clock")
+    let ends = Sign.ends(now: at(29, 14, 30, 20), calendar: cal).map(\.1)
+    check(ends == [at(29, 14, 46), at(29, 15, 1), at(29, 15, 31), at(29, 16, 31), at(30, 9, 0), at(4, 9, 0, month: 1, year: 2027)], "offers whole minutes, tomorrow and Monday")
+    check(Sign.ends(now: at(3, 10, 0, month: 1, year: 2027), calendar: cal).count == 5, "on Sunday, tomorrow is Monday")
+    var soon = signs.sign("brb"); soon.until = Date().addingTimeInterval(60)
+    signs.show(soon)
+    let left = signs.now?.message["left"] as? Int ?? 0
+    check(left > 58000 && left <= 60000, "sends how long is left")
+    soon.until = Date().addingTimeInterval(-1); signs.show(soon)
+    check(signs.now == nil, "a sign is over at its end time")
+    soon.until = Date().addingTimeInterval(60); soon.sub = "Back at noon"; signs.save(soon)
+    check(signs.sign("brb").sub == "Back in a few minutes" && signs.sign("brb").until == nil, "an old end time is not kept for next time")
+    let sm = SignModel(signs, "brb", ends: true)
+    check(sm.sign.sub.isEmpty && sm.line.hasPrefix("Back "), "the window writes the line too")
+    sm.until = nil
+    check(sm.line == "Back in a few minutes", "and brings yours back without an end")
+    signs.off()
+    func photo(_ w: Int, _ h: Int) -> CGImage {
+        let g = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        for i in 0..<4000 { g.setFillColor(CGColor(red: Double(i * 37 % 255) / 255, green: Double(i * 91 % 255) / 255, blue: Double(i * 13 % 255) / 255, alpha: 1)); g.fill(CGRect(x: i * 71 % w, y: i * 43 % h, width: 40, height: 40)) }
+        return g.makeImage()!
+    }
+    for (w, h) in [(1600, 1200), (600, 1500), (3000, 400), (90, 60)] {
+        for fill in [true, false] {
+            var p = Placing(); p.fill = fill; p.x = 9999; p.y = -9999
+            let i = photo(w, h), r = p.rect(i), all = CGRect(x: 0, y: 0, width: 800, height: 480).insetBy(dx: 0.01, dy: 0.01)
+            check(fill ? r.contains(all) : CGRect(x: -0.01, y: -0.01, width: 800.02, height: 480.02).contains(r), "a \(w) by \(h) photo \(fill ? "fills the screen" : "is shown whole")")
+            let out = p.draw(i).flatMap(Icon.screen)
+            check(out != nil && out!.jpeg.count <= 70000, "a \(w) by \(h) photo is small enough to send")
+            if let out { _ = try? signs.keep(out, words: "") }
+        }
+    }
+    check(signs.recent.count == 5 && (try? FileManager.default.contentsOfDirectory(atPath: spot.path).count) == 5, "keeps the last five pictures")
     print(bad == 0 ? "All Mac checks passed" : "\(bad) failed")
     return bad == 0
 }

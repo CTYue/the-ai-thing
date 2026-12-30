@@ -1,4 +1,4 @@
-// aikeysd shows four AI control keys on a Car Thing and sends presses to a Mac
+// the-ai-thing shows four AI control keys on a Car Thing and sends presses to a Mac
 // over USB networking or Bluetooth LE.
 package main
 
@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -68,6 +69,16 @@ func routes(h *hub, scr *screen, dir string) http.Handler {
 		}
 		picture(w, r, b, key)
 	})
+	mux.HandleFunc("GET /pic/{key}", func(w http.ResponseWriter, r *http.Request) {
+		h.mu.Lock()
+		f := h.pics.file(r.PathValue("key"))
+		h.mu.Unlock()
+		if f == "" {
+			http.NotFound(w, r)
+			return
+		}
+		http.ServeFile(w, r, f)
+	})
 	mux.HandleFunc("GET /art/{key}", func(w http.ResponseWriter, r *http.Request) {
 		h.mu.Lock()
 		b, key := h.art, h.artKey
@@ -113,6 +124,9 @@ func routes(h *hub, scr *screen, dir string) http.Handler {
 			out["ok"] = h.send(msg{"t": "press", "id": n, "act": what})
 		case what == "next" || what == "prev" || what == "auto":
 			out["ok"] = h.send(msg{"t": "target", "dir": map[string]int{"next": 1, "prev": -1, "auto": 0}[what]})
+		case what == "unsign":
+			n, err := strconv.ParseInt(r.URL.Query().Get("n"), 10, 64)
+			out["ok"] = err == nil && h.send(msg{"t": "unsign", "n": n})
 		case what == "brightness":
 			out["msg"] = scr.next()
 		case what == "nocturne":
@@ -131,7 +145,7 @@ func routes(h *hub, scr *screen, dir string) http.Handler {
 }
 
 func main() {
-	dir := flag.String("dir", "/opt/nocturne/ai-keys", "data folder")
+	dir := flag.String("dir", "/opt/nocturne/the-ai-thing", "data folder")
 	page := flag.String("http", "127.0.0.1:8090", "page address")
 	usb := flag.String("usb", ":47800", "USB link address")
 	micTest := flag.Bool("mic-test", false, "print voice levels for 3 seconds, then exit")
@@ -161,6 +175,7 @@ func main() {
 	}
 	h := newHub(secret)
 	h.loadIcons(filepath.Join(*dir, "icons"))
+	h.pics.open(filepath.Join(*dir, "pictures"))
 	scr := newScreen(*dir)
 	scr.apply()
 	want := make(chan bool, 16)

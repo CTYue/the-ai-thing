@@ -16,11 +16,17 @@ Then I remembered the Car Thing I already had. It has a screen, a big dial and r
 
 ## What it looks like
 
-![The keys Audio, Yes, No and Stop above a panel showing the song that is playing](docs/screenshots/song.png)
+![The keys Audio, Yes, No and Stop above a panel showing the song that is playing](docs/screenshots/song.jpg)
 
 | Pick an AI app | It needs your answer | It is listening |
 |---|---|---|
-| ![A row of AI apps with Claude selected, at night](docs/screenshots/apps.png) | ![Muse is marked Answer me and the bar is yellow, in the rain](docs/screenshots/answer.png) | ![The Audio key says Listening and shows a waveform](docs/screenshots/listening.png) |
+| ![A row of AI apps with Claude selected, at night](docs/screenshots/apps.jpg) | ![Muse is marked Answer me and the bar is yellow, in the rain](docs/screenshots/answer.jpg) | ![The Audio key says Listening and shows a waveform](docs/screenshots/listening.jpg) |
+
+Leaving your desk? It can also [show a sign](#show-a-sign), or any picture you like:
+
+| Be right back | Do not disturb | Open |
+|---|---|---|
+| ![Amber tube letters say Be right back, back at 3:30, over rain](docs/screenshots/sign-back.jpg) | ![Red tube letters say Do not disturb, until 4:00, over a night sky](docs/screenshots/sign-disturb.jpg) | ![Green tube letters say Open, come on in, over a sunny forest](docs/screenshots/sign-open.jpg) |
 
 The screens show sample content. The background follows your local weather.
 
@@ -65,7 +71,7 @@ cd the-ai-thing
 scripts/build
 ```
 
-The first build also downloads Go into the project folder. It ends with `Built build/The AiThing.app and build/aikeysd`.
+The first build also downloads Go into the project folder. It ends with `Built build/The AiThing.app and build/the-ai-thing`.
 
 ### 3. Install on the Car Thing
 
@@ -94,6 +100,8 @@ A keyboard icon appears in the menu bar. Allow these when macOS asks:
 | Bluetooth | Working without the USB cable |
 | Automation (Terminal) | Claude Code in Terminal |
 | Location | Local weather in the background. Optional |
+
+On macOS 27.3 and later, macOS may ask about each AI app separately, the first time you press a button for it. Allow it, then press again.
 
 Then turn on **Dictation** in System Settings > Keyboard, so Audio works.
 
@@ -171,7 +179,7 @@ Click The AiThing icon in the Mac menu bar and choose **Edit Buttons**. Pick an 
 
 Yes cannot have a keyboard shortcut or a name such as "Always allow", so one press never approves more than one thing. In Terminal, Yes, No and Stop are built in, because they read the screen first.
 
-Your changes are kept in `~/.config/ai-keys/buttons.json`. To write your own rules or add an app, put a `config.json` next to it, in the form of `mac/Sources/Config.swift`, and open the app again.
+Your changes are kept in `~/.config/the-ai-thing/buttons.json`. To write your own rules or add an app, put a `config.json` next to it, in the form of `mac/Sources/Config.swift`, and open the app again.
 
 ## The Audio light
 
@@ -186,6 +194,24 @@ This needs no login or permission. It uses Apple's private MediaRemote framework
 ## Screen design
 
 Click The AiThing icon in the Mac menu bar and choose **Screen Design**: Glass, Light, Circles or Lock Screen. The Car Thing changes at once.
+
+## Show a sign
+
+Leaving your desk? Choose **Show a Sign** in the Mac menu:
+
+- **Open, Closed, Be Right Back, Out of Office** or **Do Not Disturb**.
+- **Write or Change a Sign…** for your own words and color, or to change the small line, such as "Back at 3:30".
+- **Choose a Picture…** for any photo. Drag it into place, change its size and add words if you like. The last five stay in the menu.
+
+Each sign lets you choose when it ends: after 15 minutes to 2 hours, tomorrow or Monday at 9:00, at any date and time, or when you touch it. At the end your buttons come back by themselves, even if your Mac is asleep. With an end time the small line is written for you, such as "Back at 3:00 PM".
+
+**Sign Style** switches between **Lit Tubes** and **Colored Glass**. Letters that have no tube shape, such as Chinese, glow in a normal font.
+
+The first touch, button press or dial turn on the Car Thing brings the buttons back and does nothing else, so it can never answer an AI by accident. **Off, Show the Buttons** in the menu does the same. A sign stays up while your Mac sleeps.
+
+A yellow dot in the corner means an AI app needs your answer. Do Not Disturb hides it.
+
+Pictures go only from your Mac to your Car Thing, without their date, place or camera details. Over Bluetooth a new picture can take up to a minute to arrive, and buttons answer more slowly until it is there.
 
 ## Wallpaper
 
@@ -222,7 +248,7 @@ defaults write local.aikeys.mac assistant.muse "Name"
 
 `device/` is a Go program that serves the screen and carries presses. It is started by Nocturne's `kiosk-env` hook, so the firmware is not modified. If it does not start, Nocturne loads as normal. It also marks each boot as good, which Nocturne's own page normally does; without that the bootloader would roll back after three starts.
 
-`mac/` is a Swift menu bar app. Both links use AES-256-GCM with a key copied over USB during install and stored in `~/.config/ai-keys/secret`. Presses made while disconnected are dropped, never sent later.
+`mac/` is a Swift menu bar app. Both links use AES-256-GCM with a key copied over USB during install and stored in `~/.config/the-ai-thing/secret`. Presses made while disconnected are dropped, never sent later.
 
 ## Credits and license
 

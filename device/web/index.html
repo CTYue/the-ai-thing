@@ -186,8 +186,36 @@ body{isolation:isolate}   /* keeps the blurred cover above the wallpaper */
 [data-look=lock] #t1{display:none}
 [data-look=lock] #say{display:flex;flex-direction:column;align-items:flex-end;font-size:28px}
 [data-look=lock] #say em{font-size:104px;font-weight:500;letter-spacing:-5px;line-height:1.05}
+
+/* A sign: one pane of coloured glass. It does not bend the sky, which keeps it light to draw. */
+body.signed #keys,body.signed #bar,body.signed #time,body.signed footer{visibility:hidden}
+#sign{position:absolute;inset:0;z-index:9;overflow:hidden}
+#sign[hidden],#signdot[hidden]{display:none}
+#signpane{position:absolute;left:28px;top:28px;width:744px;height:404px;border-radius:62px;padding:0 44px;display:flex;flex-direction:column;justify-content:center;gap:16px}
+#signpane::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:linear-gradient(rgba(255,255,255,.26),rgba(255,255,255,0) 40%),var(--s);opacity:.88}
+#signpane::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:3px;background:linear-gradient(135deg,rgba(255,255,255,.95),rgba(255,255,255,.16) 35%,rgba(255,255,255,.75));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+#signwords{font-weight:800;letter-spacing:-.03em;line-height:.98;white-space:nowrap}
+#signfoot{display:flex;align-items:center;gap:16px;font-size:38px;font-weight:600;white-space:nowrap}
+#signicon{width:50px;height:50px;fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+/* Lit tubes: dark glass with glowing letters. */
+#sign.lit #signpane::before{background:linear-gradient(rgba(255,255,255,.26),rgba(255,255,255,0) 40%),#0a0f20;opacity:.74}
+#sign.lit #signicon{stroke:color-mix(in srgb,var(--s) 45%,#fff)}
+#sign.lit #signwords{text-shadow:0 0 5px var(--s),0 0 18px var(--s),0 0 40px var(--s)}
+#sign.bent #signwords{position:relative;padding:4px 10px 14px;line-height:0;text-shadow:none}
+#sign.bent #signwords svg{fill:none;stroke-linecap:round;stroke-linejoin:round;overflow:visible}
+#sign.bent .glow{position:absolute;left:10px;top:4px;filter:blur(13px);will-change:opacity;animation:breathe 4.5s ease-in-out infinite}
+#sign.bent .tube{position:relative}
+@keyframes breathe{50%{opacity:.55}}
+#signpic{display:none;position:absolute;inset:0;width:800px;height:480px;object-fit:cover}
+#sign.pic #signpic{display:block}
+#sign.pic #signpane{inset:auto 0 0 0;width:auto;height:240px;border-radius:0;padding:0 44px 34px;justify-content:flex-end;background:linear-gradient(transparent,rgba(0,0,0,.72))}
+#sign.pic #signpane::before,#sign.pic #signpane::after{display:none}
+#sign.pic #signpane:has(#signwords:empty){display:none}
+#signdot{position:absolute;right:20px;top:20px;width:24px;height:24px;border-radius:50%;background:#ffd60a;border:3px solid rgba(0,0,0,.45)}
 </style>
 <body class="off">
+<div id="sign" hidden><img id="signpic" alt=""><div id="signpane"><div id="signwords"></div><div id="signfoot"><svg id="signicon" viewBox="0 0 24 24"><path/></svg><span id="signsub"></span></div></div><i id="signdot" hidden></i></div>
 <canvas id="sky"></canvas>
 <div id="keys">
 <button id="audio"><span><span class="disc"><svg viewBox="0 0 24 24"><rect class="solid" x="8.6" y="2.2" width="6.8" height="12.2" rx="3.4"/><path stroke-width="1.8" d="M5.4 11.2a6.6 6.6 0 0 0 13.2 0M12 17.8v3.4M8.8 21.2h6.4"/></svg><u id=lamp><i style="--k:.4"></i><i style="--k:.7"></i><i style="--k:.89"></i><i style="--k:.6"></i><i style="--k:.35"></i></u></span><b id=talk>Audio</b></span></button>
@@ -201,15 +229,17 @@ body{isolation:isolate}   /* keeps the blurred cover above the wallpaper */
 
 <script src="sky.js"></script>
 <script src="glass.js"></script>
+<script src="sign.js"></script>
 <script>
 const $ = id => document.getElementById(id), keys = ["audio", "yes", "no", "stop"];
 const presses = [...keys, "audio_end", "send"];
 function setLook(v) { document.documentElement.dataset.look = v; localStorage.setItem("look", v); landing(); }
 // Rain splashes on the top edge of the bottom panel.
-function landing() { Sky.land(document.documentElement.dataset.look === "lock" ? 480 : $("footer").getBoundingClientRect().top); }
+function landing() { Sky.land(document.body.classList.contains("signed") ? 480 : document.documentElement.dataset.look === "lock" ? 480 : $("footer").getBoundingClientRect().top); }
 setLook(localStorage.getItem("look") || "glass");
 Sky.attach($("sky"));
 makeLenses();
+Sign.start();
 const glyphs = { playing: "M6 4.500h4.200v15H6zM13.800 4.500H18v15h-4.200z", paused: "M7 4.200v15.600L20 12z",
   other: "M3 5.500v13L12.500 12zM14.500 5.500h2.600v13h-2.600zM19 5.500h2.600v13H19z" };   // like the play/pause key when we cannot tell
 function showSong(st) { $("glyph").setAttribute("d", glyphs[st] || glyphs.other); }
@@ -424,6 +454,7 @@ src.onmessage = e => {
     return;
   }
   linked = !!m.link;
+  Sign.state(m);
   document.body.classList.toggle("off", !linked);
   who = linked ? m.name || "Ready" : "No Mac";
   if (m.vol >= 0 && Date.now() - spun > 300) vol = m.vol;   // while you turn, the dial leads

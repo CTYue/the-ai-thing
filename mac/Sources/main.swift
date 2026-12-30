@@ -29,7 +29,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         item.menu = menu
         reload()
-        if ProcessInfo.processInfo.environment["AIKEYS_DRY_RUN"] == nil {
+        if ProcessInfo.processInfo.environment["AITHING_DRY_RUN"] == nil {
             AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
         }
         log("accessibility allowed: \(AXIsProcessTrusted())")
@@ -110,6 +110,9 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case "target":
             if let id = m["app"] as? String { actor.pick(id) } else { actor.turn(m["dir"] as? Int ?? 0) }
             sendState()
+        case "unsign":
+            signs.off((m["n"] as? NSNumber)?.intValue)
+            sendState()
         default: break
         }
     }
@@ -137,6 +140,8 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let v = sentVolume { m["vol"] = v }
         if let p = music.message() { m["media"] = p }
         m["look"] = look
+        let sign = signs.now
+        if let sign { m["sign"] = sign.message.merging(["style": signs.style]) { a, _ in a } }
         let app = actor.target()
         // Your assistant's own name, e.g. defaults write local.aikeys.mac assistant.muse Name
         if let app, let who = assistant(app) {
@@ -166,6 +171,10 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             l.send(["t": "icon", "key": i.key, "jpg": i.jpeg.base64EncodedString()])
             log("sent a picture (\(i.jpeg.count) bytes)")
         }
+        if let k = sign?.pic, sentIcons.insert(k).inserted, let d = signs.jpeg(k) {
+            sendParts("pic", k, d, l)
+            log("sending the picture for a sign (\(d.count) bytes)")
+        }
     }
 
     private func assistant(_ a: AIApp) -> String? {
@@ -175,10 +184,81 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func sendArt(_ l: Link) {
         guard let a = music.art, sentArt != a.key, music.message() != nil else { return }
         sentArt = a.key
-        let size = 1800, n = (a.jpeg.count + size - 1) / size
-        for i in 0..<n {
-            l.send(["t": "art", "key": a.key, "i": i, "n": n, "d": Data(a.jpeg.dropFirst(i * size).prefix(size)).base64EncodedString()])
+        sendParts("art", a.key, a.jpeg, l)
+    }
+
+    private func sendParts(_ t: String, _ key: String, _ d: Data, _ l: Link) {
+        let size = 1800, n = (d.count + size - 1) / size
+        for i in 0..<n { l.send(["t": t, "key": key, "i": i, "n": n, "d": Data(d.dropFirst(i * size).prefix(size)).base64EncodedString()]) }
+    }
+
+    private let signs = Signs()
+    private lazy var signWindow = SignWindow(signs) { [weak self] in self?.show($0) }
+    private func show(_ s: Sign?) {
+        if let s { signs.show(s) } else { signs.off() }
+        sendState()
+    }
+    /// One line of a sign's menu: which sign, and until when.
+    private final class Pick { let sign: Sign, ask: Bool; init(_ s: Sign, ask: Bool = false) { sign = s; self.ask = ask } }
+    @objc private func signOff() { show(nil) }
+    @objc private func pickSign(_ i: NSMenuItem) {
+        guard let p = i.representedObject as? Pick else { return }
+        if p.ask { signWindow.until(p.sign) } else { show(p.sign) }
+    }
+    @objc private func pickSignStyle(_ i: NSMenuItem) { signs.style = i.representedObject as? String ?? "tubes"; sendState() }
+    @objc private func writeSign() { signWindow.words() }
+    @objc private func choosePicture() { signWindow.picture() }
+
+    private func endMenu(_ s: Sign) -> NSMenu {
+        let m = NSMenu()
+        func add(_ t: String, _ p: Pick) -> NSMenuItem {
+            let i = m.addItem(withTitle: t, action: #selector(pickSign), keyEquivalent: "")
+            i.target = self; i.representedObject = p
+            return i
         }
+        for (n, (title, end)) in Sign.ends().enumerated() {
+            if n == 4 { m.addItem(.separator()) }
+            var one = s
+            one.until = end; one.sub = ""     // the end time writes the small line
+            add(title, Pick(one)).badge = NSMenuItemBadge(string: end.formatted(date: .omitted, time: .shortened))
+        }
+        _ = add("Until a Date and Time…", Pick(s, ask: true))
+        m.addItem(.separator())
+        _ = add("Until I Touch It", Pick(s))
+        return m
+    }
+
+    private func signMenu() -> NSMenu {
+        let m = NSMenu(), now = signs.now
+        func add(_ t: String, _ a: Selector, on: Bool = false) {
+            let i = m.addItem(withTitle: t, action: a, keyEquivalent: "")
+            i.target = self; i.state = on ? .on : .off
+        }
+        func add(_ t: String, _ s: Sign, on: Bool) {
+            let i = m.addItem(withTitle: t, action: nil, keyEquivalent: "")
+            i.submenu = endMenu(s); i.state = on ? .on : .off
+            if on, let line = now?.until.map({ $0.formatted(date: Calendar.current.isDateInToday($0) ? .omitted : .abbreviated, time: .shortened) }) { i.toolTip = "Ends \(line)"; i.title = "\(t), Ends \(line)" }
+        }
+        add("Off, Show the Buttons", #selector(signOff), on: now == nil)
+        m.addItem(.separator())
+        for s in Sign.presets { add(Sign.names[s.id] ?? s.id, signs.sign(s.id), on: now?.id == s.id) }
+        let own = signs.sign("own")
+        if !own.words.isEmpty { add("“\(own.words)”", own, on: now?.id == "own") }
+        add("Write or Change a Sign…", #selector(writeSign))
+        m.addItem(.separator())
+        for (n, s) in signs.recent.enumerated() {
+            add(s.words.isEmpty ? "Picture \(n + 1)" : s.words, s, on: now?.pic == s.pic)
+            if let k = s.pic, let i = signs.jpeg(k).flatMap(NSImage.init(data:)) { i.size = NSSize(width: 30, height: 18); m.items.last?.image = i }
+        }
+        add("Choose a Picture…", #selector(choosePicture))
+        m.addItem(.separator())
+        let styles = NSMenu()
+        for (id, name) in Signs.styles {
+            let i = styles.addItem(withTitle: name, action: #selector(pickSignStyle), keyEquivalent: "")
+            i.target = self; i.representedObject = id; i.state = signs.style == id ? .on : .off
+        }
+        m.addItem(withTitle: "Sign Style", action: nil, keyEquivalent: "").submenu = styles
+        return m
     }
 
     private static let looks = [("glass", "Glass"), ("light", "Light"), ("round", "Circles"), ("lock", "Lock Screen")]
@@ -220,6 +300,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             i.state = id == look ? .on : .off
         }
         menu.addItem(withTitle: "Screen Design", action: nil, keyEquivalent: "").submenu = designs
+        menu.addItem(withTitle: "Show a Sign", action: nil, keyEquivalent: "").submenu = signMenu()
         add("Edit Buttons…", #selector(edit))
         add("Open at Login", #selector(login), on: SMAppService.mainApp.status == .enabled)
         menu.addItem(.separator())

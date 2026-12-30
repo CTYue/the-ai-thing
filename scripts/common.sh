@@ -1,7 +1,11 @@
 # shellcheck shell=bash
 set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-REMOTE=/opt/nocturne/ai-keys
+NAME=the-ai-thing
+REMOTE=/opt/nocturne/$NAME
+OLD=/opt/nocturne/ai-keys   # the name before 2026-12-29
+# Removes our block from kiosk-env, under either name.
+STRIP="sed -e '/^# >>> the-ai-thing >>>\$/,/^# <<< the-ai-thing <<<\$/d' -e '/^# >>> ai-keys >>>\$/,/^# <<< ai-keys <<<\$/d'"
 
 find_device() {
   if [ -n "${CARTHING:-}" ]; then echo "$CARTHING"; return; fi

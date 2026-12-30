@@ -67,6 +67,12 @@ enum AX {
         return v == text(box, kAXPlaceholderValueAttribute).trimmingCharacters(in: .whitespacesAndNewlines) ? "" : v
     }
 
+    /// AXIsProcessTrusted is true once any app is allowed, so ask about this one.
+    static func allowed(_ bundle: String?, ask: Bool = false) -> Bool {
+        guard #available(macOS 27.3, *), let bundle else { return AXIsProcessTrusted() }
+        return AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": ask, kAXTrustedCheckOptionTargetBundleIdentifier as String: bundle] as CFDictionary)
+    }
+
     static func press(_ e: AXUIElement) -> Bool { AXUIElementPerformAction(e, kAXPressAction as CFString) == .success }
 
     static func dictationItem(_ app: AXUIElement) -> AXUIElement? {
@@ -96,6 +102,11 @@ enum Keys {
         return (code, f)
     }
 
+    /// The app the keys are for. Since macOS 27.3 you allow apps one by one, and keys without an address are dropped.
+    static var pid: pid_t = 0
+
+    static func deliver(_ e: CGEvent?) { if pid > 0 { e?.postToPid(pid) } else { e?.post(tap: .cghidEventTap) } }
+
     static func send(_ all: [String]) -> Bool {
         let parsed = all.compactMap(parse)
         guard parsed.count == all.count else { return false }
@@ -109,7 +120,7 @@ enum Keys {
             let e = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down)
             e?.flags = []
             e?.keyboardSetUnicodeString(stringLength: u.count, unicodeString: u)
-            e?.post(tap: .cghidEventTap)
+            deliver(e)
         }
         usleep(120_000)
     }
@@ -118,7 +129,7 @@ enum Keys {
         for down in [true, false] {
             let e = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)
             e?.flags = f
-            e?.post(tap: .cghidEventTap)
+            deliver(e)
         }
     }
 }
@@ -127,7 +138,7 @@ final class Actor {
     var config: Config
     var asking: (() -> Set<String>)?
     var locked: String?          // app id chosen with the dial; nil follows the front app
-    let dryRun = ProcessInfo.processInfo.environment["AIKEYS_DRY_RUN"] != nil
+    let dryRun = ProcessInfo.processInfo.environment["AITHING_DRY_RUN"] != nil
     init(_ c: Config) { config = c }
 
     private func running(_ a: AIApp) -> NSRunningApplication? {
@@ -189,6 +200,11 @@ final class Actor {
         if dryRun { return Outcome(ok: true, text: "\(act) in \(app.name)") }
         guard AXIsProcessTrusted() else { return Outcome(ok: false, text: "Allow The AiThing in Accessibility settings on your Mac") }
         guard let proc = running(app) else { return Outcome(ok: false, text: "\(app.name) is not open") }
+        guard AX.allowed(proc.bundleIdentifier, ask: true) else {
+            log("  \(app.name): macOS has not allowed The AiThing to control it, asking")
+            return Outcome(ok: false, text: "Allow The AiThing to control \(app.name) on your Mac, then press again")
+        }
+        Keys.pid = proc.processIdentifier
         if app.overlay != true, !proc.isActive {
             AX.wake(proc.processIdentifier)
             proc.activate()
@@ -258,6 +274,7 @@ final class Actor {
                 : Outcome(ok: false, text: "\(app.name) did not send your message")
         }
         if let k = r.keys {
+            if k == ["return"], let s = screen, Waiting.at(s) == .box { return sendBox(s, app) }
             return Keys.send(k) ? Outcome(ok: true, text: r.say ?? "Sent \(k.joined(separator: " "))")
                 : Outcome(ok: false, text: "Unknown key in config: \(k.joined(separator: " "))")
         }
@@ -327,6 +344,18 @@ final class Actor {
         return stopDictation()
     }
 
+    /// Return in a terminal's message box. Says "Sent" only once the box has emptied.
+    private func sendBox(_ s: String, _ app: AIApp) -> Outcome {
+        guard Waiting.box(s) != "" else { return Outcome(ok: false, text: "Nothing to send in \(app.name)") }
+        _ = Keys.send(["return"])
+        let end = Date().addingTimeInterval(1.5)
+        while Date() < end {
+            usleep(120_000)
+            if let t = TerminalApp.text(), Waiting.box(t) ?? "" == "" { return Outcome(ok: true, text: "Sent your message") }
+        }
+        return Outcome(ok: false, text: "\(app.name) did not send your message")
+    }
+
     /// Types a word into a terminal. Return follows only if the box then holds that word and nothing else.
     private func answer(_ word: String, _ app: AIApp, _ ax: AXUIElement) -> Outcome? {
         if dictating != nil { stopDictation(); usleep(700_000) }
@@ -355,7 +384,11 @@ final class Actor {
                     return Outcome(ok: true, text: "Sent “\(word)” in \(app.name)")
                 }
             }
-            // Something was already written there: take our word out again.
+            // Take our word out again, but only if it arrived: otherwise this would eat what you are typing.
+            let was = Waiting.box(now) ?? "", got = Waiting.box(read()) ?? ""
+            guard got != was, got.contains(word), !was.contains(word) else {
+                return Outcome(ok: false, text: was.isEmpty ? "\(app.name) did not take the word" : "There is a message in the box. Press the dial to send it")
+            }
             if front() { _ = Keys.send(Array(repeating: "delete", count: word.count)) }
             return Outcome(ok: false, text: "There is a message in the box. Press the dial to send it")
         }

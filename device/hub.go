@@ -30,6 +30,7 @@ type hub struct {
 	state     msg
 	icons     map[string][]byte
 	iconDir   string
+	pics      pictures
 	stateAt   time.Time
 	art       []byte // cover of what is playing
 	artKey    string
@@ -97,7 +98,7 @@ func (h *hub) handleLocked(l *link, m msg) {
 	switch m["t"] {
 	case "ping":
 		m := msg{"t": "pong"}
-		if keys := h.iconKeysLocked(); !l.greeted && len(keys) > 0 {
+		if keys := append(h.iconKeysLocked(), h.pics.keys()...); !l.greeted && len(keys) > 0 {
 			m["have"] = keys
 		}
 		l.greeted = true
@@ -128,6 +129,14 @@ func (h *hub) handleLocked(l *link, m msg) {
 		h.artNext++
 		if h.artNext == int(n) {
 			h.art, h.artKey, h.artPart = h.artPart, key, nil
+			h.publishLocked()
+		}
+	case "pic":
+		key, _ := m["key"].(string)
+		data, _ := m["d"].(string)
+		i, _ := m["i"].(float64)
+		n, _ := m["n"].(float64)
+		if h.pics.add(key, data, int(i), int(n)) {
 			h.publishLocked()
 		}
 	case "result":
@@ -184,6 +193,20 @@ func (h *hub) snapshotLocked() msg {
 				row = append(row, c)
 			}
 			m["apps"] = row
+		}
+		if sign, ok := m["sign"].(map[string]any); ok {
+			c := msg{}
+			for k, v := range sign {
+				c[k] = v
+			}
+			if key, _ := c["pic"].(string); key != "" && !h.pics.has(key) {
+				c["wait"] = true // still on its way
+			}
+			// The clock here is wrong, so the Mac sends how long is left and it counts down from there.
+			if left, ok := c["left"].(float64); ok {
+				c["left"] = max(0, int64(left)-time.Since(h.stateAt).Milliseconds())
+			}
+			m["sign"] = c
 		}
 		if song, ok := m["media"].(map[string]any); ok {
 			c := msg{"age": time.Since(h.stateAt).Milliseconds()}

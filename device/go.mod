@@ -1,4 +1,4 @@
-module ai-keys/device
+module the-ai-thing/device
 
 go 1.27.5
 

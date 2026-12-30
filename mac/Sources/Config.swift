@@ -25,8 +25,18 @@ struct AIApp: Codable {
 struct Config: Codable {
     var apps: [AIApp]
 
-    static let folder = ProcessInfo.processInfo.environment["AIKEYS_CONFIG"].map { URL(fileURLWithPath: $0) }
-        ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/ai-keys")
+    /// Takes along the folder from before the project was renamed.
+    private static func moved() -> URL {
+        let home = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config"), new = home.appendingPathComponent("the-ai-thing")
+        let old = home.appendingPathComponent("ai-keys"), f = FileManager.default
+        if !f.fileExists(atPath: new.path), f.fileExists(atPath: old.path) {
+            if CommandLine.arguments.contains("--self-test") { return old }   // tests change nothing of yours
+            do { try f.moveItem(at: old, to: new) } catch { log("could not rename the settings folder: \(error.localizedDescription)"); return old }
+        }
+        return new
+    }
+    static let folder = ProcessInfo.processInfo.environment["AITHING_CONFIG"].map { URL(fileURLWithPath: $0) }
+        ?? moved()
     static let file = folder.appendingPathComponent("config.json")
 
     /// The original buttons. Only people who write their own rules have a config.json.

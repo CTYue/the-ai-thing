@@ -1,10 +1,10 @@
-# >>> ai-keys >>>
+# >>> the-ai-thing >>>
 # Sourced by /usr/bin/chromium-kiosk-launch (runs with "set -eu"). If anything
 # here fails, the stock Nocturne page loads as usual.
-AIK=/opt/nocturne/ai-keys
-if [ "$(cat "$AIK/mode" 2>/dev/null || true)" = keys ] && [ -x "$AIK/aikeysd" ]; then
-  systemctl is-active --quiet ai-keys ||
-    systemd-run --quiet --collect --unit=ai-keys -p Restart=always -p RestartSec=2 "$AIK/aikeysd" -dir "$AIK" || true
+THING=/opt/nocturne/the-ai-thing
+if [ "$(cat "$THING/mode" 2>/dev/null || true)" = keys ] && [ -x "$THING/the-ai-thing" ]; then
+  systemctl is-active --quiet the-ai-thing ||
+    systemd-run --quiet --collect --unit=the-ai-thing -p Restart=always -p RestartSec=2 "$THING/the-ai-thing" -dir "$THING" || true
   for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
     if wget -q -T 1 -O /dev/null http://127.0.0.1:8090/; then
       KIOSK_URL=http://127.0.0.1:8090/
@@ -15,4 +15,4 @@ if [ "$(cat "$AIK/mode" 2>/dev/null || true)" = keys ] && [ -x "$AIK/aikeysd" ];
     sleep 0.5
   done
 fi
-# <<< ai-keys <<<
+# <<< the-ai-thing <<<

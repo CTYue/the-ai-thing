@@ -67,7 +67,7 @@ final class HeldSpace {
         let e = CGEvent(keyboardEventSource: nil, virtualKey: 49, keyDown: down)
         e?.flags = []
         if again { e?.setIntegerValueField(.keyboardEventAutorepeat, value: 1) }
-        e?.post(tap: .cghidEventTap)
+        Keys.deliver(e)
     }
 }
 

@@ -15,7 +15,7 @@ const (
 	rxUUID  = "7a1c0002-5e0b-4c57-9a55-a1ce75c0de01" // Mac writes
 	txUUID  = "7a1c0003-5e0b-4c57-9a55-a1ce75c0de01" // device notifies
 
-	appPath = dbus.ObjectPath("/aikeys")
+	appPath = dbus.ObjectPath("/theaithing")
 	svcPath = appPath + "/service0"
 	rxPath  = svcPath + "/char0"
 	txPath  = svcPath + "/char1"
