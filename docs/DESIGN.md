@@ -105,4 +105,4 @@ Each message is JSON sealed with AES-256-GCM, at most 8 KB. USB is preferred whe
 - Audio in Muse after the cursor fix, and song details and covers from Spotify.
 - The AI side opening by itself for a real question, and the working light in Muse, ChatGPT and Claude.
 - Catching a real approval request in Muse, picked or in the background.
-- Moving from USB to Bluetooth in daily use. It connected over Bluetooth once by itself during a reinstall.
+- Voice over Bluetooth. On 2026-12-29 it moved from USB to Bluetooth by itself, and the volume, play/pause, send and the app row worked that way.

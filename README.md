@@ -10,6 +10,14 @@ Turns a Spotify Car Thing running [Nocturne](https://github.com/usenocturne/noct
 
 The screens show sample content. The background follows your local weather.
 
+### On a real Car Thing
+
+Running over Bluetooth, on a rainy evening:
+
+| What is playing | AI apps |
+|---|---|
+| ![A Car Thing held by hand, showing a song with its progress and media buttons](docs/photos/song.jpg) | ![A Car Thing held by hand, showing the row of AI apps with ChatGPT selected](docs/photos/apps.jpg) |
+
 This is an early personal project, tested with one Car Thing and one Mac (Apple silicon, macOS 27). The device froze once during development and the cause is unknown. Use it at your own risk.
 
 ## Set up
