@@ -149,7 +149,7 @@ If the Car Thing needs the update too, the menu shows **Update the AI Thing**. C
 | What changed | Over Bluetooth | Over USB |
 |---|---|---|
 | Only the screen | About a minute | A few seconds |
-| The program | About half an hour | A few seconds |
+| The program | 15 to 30 minutes | A few seconds |
 
 You can keep using the buttons, though they answer more slowly over Bluetooth. If the connection drops, the update goes on where it stopped. The Car Thing restarts The Ai Thing in a quiet moment and goes back to the version before if the new one does not come up. It takes updates only from the Mac it is paired with.
 
@@ -235,9 +235,13 @@ Pictures go only from your Mac to your Car Thing, without their date, place or c
 
 ## Wallpaper
 
-The wallpaper follows your local weather, day and night, and moves: rain and snow fall, clouds drift, stars twinkle and storms flash. Sunny days, nights and fog have a forest in front. The panel shows the temperature when nothing is playing. The Ai Thing asks for your location, rounds it to about 10 km and sends it to open-meteo.com every 15 minutes. Without that permission you get the plain wallpaper. Your own picture replaces both.
+The wallpaper follows your local weather, day and night, and moves: rain and snow fall, clouds drift, stars twinkle and storms flash. Sunny days, nights and fog have a forest in front. The panel shows the temperature when nothing is playing. The Ai Thing asks for your location, rounds it to about 10 km and sends it to open-meteo.com every 15 minutes. Without that permission you get the plain wallpaper.
 
-`scripts/set-wallpaper photo.jpg` uses your own picture, over USB. `scripts/set-wallpaper default` brings the built-in one back.
+To use your own picture, choose **Wallpaper**, then **Choose a Picture…** in the Mac menu. Drag it into place and change its size; the window shows where the keys will cover it. With the Glass design the keys turn to frosted glass, so words stay readable on any photo.
+
+**Remove Picture** brings the moving weather back. The picture is never saved, on your Mac or on the Car Thing, so quitting The AiThing brings the weather back too. If only the Car Thing restarts, your Mac sends the picture again. Over Bluetooth it can take about half a minute to appear, and the weather stays until then.
+
+For a picture that stays, `scripts/set-wallpaper photo.jpg` puts one on the Car Thing over USB, and `scripts/set-wallpaper default` takes it off again.
 
 ## The progress bar
 

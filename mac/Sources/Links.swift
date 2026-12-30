@@ -52,7 +52,10 @@ struct Outbox {
         case "art":
             later.removeAll { $0["t"] as? String == "art" && $0["key"] as? String != m["key"] as? String }
             later.append(m)
+        case "wall": later.append(m)
         case "state", "ping":
+            // A wallpaper you replaced or removed need not arrive.
+            if t == "state" { later.removeAll { $0["t"] as? String == "wall" && $0["key"] as? String != m["wall"] as? String } }
             first.removeAll { $0["t"] as? String == t }
             first.append(m)
         default: first.append(m)

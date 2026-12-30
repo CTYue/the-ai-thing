@@ -349,8 +349,24 @@ final class ButtonsWindow {
             w.isReleasedWhenClosed = false
             window = w
         }
-        NSApp.activate(ignoringOtherApps: true)
-        window?.showInMiddle()
+        NSApp.comeForward { [weak self] in self?.window?.showInMiddle() }
+    }
+}
+
+extension NSApplication {
+    /// macOS refuses `activate` from an app that has been in the background, even after a click in its own menu.
+    /// Its windows then show but ignore clicks and typing. Opening the running app again does bring it forward.
+    func comeForward(_ then: @escaping () -> Void) {
+        let c = NSWorkspace.OpenConfiguration()
+        c.activates = true
+        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: c) { _, e in
+            DispatchQueue.main.async {
+                if let e { log("could not come forward: \(e.localizedDescription)") }
+                NSApp.activate(ignoringOtherApps: true)
+                then()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { if !NSApp.isActive { log("a window is open, but another app is in front") } }
+            }
+        }
     }
 }
 

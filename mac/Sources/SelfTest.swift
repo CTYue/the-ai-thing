@@ -214,6 +214,17 @@ func selfTest() -> Bool {
             if let out { _ = try? signs.keep(out, words: "") }
         }
     }
+    if let w = Placing().draw(photo(1600, 1200)).flatMap(Icon.wall) {
+        check(w.jpeg.count <= 70000, "even a very detailed wallpaper is small enough to send")
+        func part(_ k: String) -> Message { ["t": "wall", "key": k, "i": 0, "n": 1, "d": ""] }
+        var b = Outbox()
+        b.add(["t": "state", "wall": "aa"]); b.add(part("aa")); b.add(["t": "result"])
+        check(b.next()?["t"] as? String == "state" && b.next()?["t"] as? String == "result" && b.next()?["t"] as? String == "wall", "a wallpaper waits for answers to your presses")
+        b.add(part("aa")); b.add(["t": "state", "wall": "bb"]); b.add(part("bb")); _ = b.next()
+        check(b.next()?["key"] as? String == "bb" && b.isEmpty, "a replaced wallpaper is not sent")
+        b.add(part("bb")); b.add(["t": "state"]); _ = b.next()
+        check(b.isEmpty, "a removed wallpaper is not sent")
+    } else { check(false, "a wallpaper can be prepared") }
     func files() -> Int { (try? FileManager.default.contentsOfDirectory(atPath: spot.path).count) ?? 0 }
     let one = photo(800, 480), two = photo(700, 480)
     if let a = Placing().draw(one).flatMap(Icon.screen), let b = Placing().draw(two).flatMap(Icon.screen), let x = try? signs.keep(a, words: "") {

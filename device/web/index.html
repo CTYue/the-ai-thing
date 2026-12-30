@@ -139,6 +139,15 @@ body{isolation:isolate}   /* keeps the blurred cover above the wallpaper */
 [data-look=glass] #bar i{border-radius:6px}
 [data-look=glass] #app,[data-look=glass] #say{text-shadow:0 1px 6px rgba(0,0,0,.4)}
 [data-look=glass] #app small{color:#eef0f5}
+/* Over your own picture the glass is frosted and darker, so words stay readable on any photo. Nothing behind it moves. */
+[data-photo][data-look=glass] body{background:linear-gradient(rgba(10,16,28,.12),rgba(10,16,28,.35)),var(--w) center/cover #000}
+[data-photo][data-look=glass] #keys .disc,[data-photo][data-look=glass] footer{-webkit-backdrop-filter:blur(12px) saturate(1.4);backdrop-filter:blur(12px) saturate(1.4)}
+[data-photo][data-look=glass] #audio:not(.on){--c:rgba(10,108,240,.8)}
+[data-photo][data-look=glass] #yes{--c:rgba(17,154,58,.88)}
+[data-photo][data-look=glass] #no{--c:rgba(220,35,30,.88)}
+[data-photo][data-look=glass] #stop{--c:rgba(20,24,31,.8)}
+[data-photo][data-look=glass] footer{--c:rgba(13,20,36,.66)}
+[data-photo][data-look=glass] #bar{background:rgba(15,24,40,.65)}
 
 /* Light: white cards with the moving sky around and faintly behind them. */
 [data-look=light] body{color:#1c1c1e;background:linear-gradient(rgba(242,242,247,.16),rgba(242,242,247,.26)),var(--w,url(/wallpaper)) center/cover #f2f2f7}
@@ -253,14 +262,30 @@ async function music(what) {
 }
 const musicIds = new Set();
 let linked = false, waiting = 0, timer, last = {}, busy = "", busyApp = "", doneTimer;
-let sky = "", scene = "";
+let sky = "", scene = "", wall = "", wallUp = "", weatherPic = "", moving = "", drawn = "";
+// Your own picture hides the weather, which keeps up behind it and returns when the picture is removed.
+function paint() {
+  const url = wallUp ? "/wall/" + wallUp : weatherPic, sky = wallUp ? "" : moving;
+  if (url) document.documentElement.style.setProperty("--w", `url(${url})`);
+  document.documentElement.toggleAttribute("data-photo", !!wallUp);
+  if (sky !== drawn) Sky.set(drawn = sky);
+}
+function showWall(key) {
+  if (key === wall) return;
+  wall = key;
+  if (!key) { wallUp = ""; return paint(); }
+  const pic = new Image();
+  pic.onload = () => { if (wall === key) { wallUp = key; paint(); } };
+  pic.onerror = () => { if (wall === key) wall = ""; };
+  pic.src = "/wall/" + key;
+}
 function showWeather(m) {
   if (m.scene && m.scene !== scene) {
-    const url = "/wallpaper?scene=" + (scene = m.scene), pic = new Image();
-    pic.onload = () => document.documentElement.style.setProperty("--w", `url(${url})`);
+    const now = scene = m.scene, url = "/wallpaper?scene=" + now, pic = new Image();
+    pic.onload = () => { if (scene === now) { weatherPic = url; paint(); } };
     pic.src = url;
-    // Your own photo stays as it is, without weather over it.
-    fetch(url, { method: "HEAD" }).then(r => Sky.set(r.headers.get("X-Own-Photo") ? "" : m.scene)).catch(e => console.error(e));
+    // A photo from scripts/set-wallpaper stays as it is, without weather over it.
+    fetch(url, { method: "HEAD" }).then(r => { if (scene === now) { moving = r.headers.get("X-Own-Photo") ? "" : now; paint(); } }).catch(e => console.error(e));
   }
   const t = /^(\S+°) (.*)$/.exec(sky = m.sky || sky);
   if (t) { const e = document.createElement("em"), w = document.createElement("span"); e.textContent = t[1]; w.textContent = t[2]; $("say").replaceChildren(e, w); }
@@ -472,6 +497,7 @@ src.onmessage = e => {
   if (!on) $("audio").style.setProperty("--v", 0);
   if (m.look) setLook(m.look);
   showWeather(m);
+  showWall(linked && m.wall || "");
   showSong(linked && m.music);
   showBusy(linked ? (asks ? "needs" : m.busy || "") : "", m.app || m.name);
   const face = $("face");

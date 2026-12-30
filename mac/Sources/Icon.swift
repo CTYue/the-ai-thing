@@ -57,10 +57,12 @@ struct Icon {
 
     /// A picture for the whole screen.
     static func screen(_ i: CGImage) -> Icon? { pack(i, 70000) }
+    /// Smaller when that still looks good, so it arrives sooner over Bluetooth.
+    static func wall(_ i: CGImage) -> Icon? { pack(i, 45000, worst: 0.5) ?? screen(i) }
 
-    private static func pack(_ small: CGImage, _ limit: Int) -> Icon? {
+    private static func pack(_ small: CGImage, _ limit: Int, worst: Double = 0) -> Icon? {
         // The Car Thing accepts messages up to 8 KB; base64 adds a third.
-        for q in [0.85, 0.7, 0.5, 0.3, 0.15] {
+        for q in [0.85, 0.7, 0.5, 0.3, 0.15] where q >= worst {
             let d = NSMutableData()
             guard let out = CGImageDestinationCreateWithData(d, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
             CGImageDestinationAddImage(out, small, [kCGImageDestinationLossyCompressionQuality: q] as CFDictionary)

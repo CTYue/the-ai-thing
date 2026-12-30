@@ -31,6 +31,9 @@ type hub struct {
 	icons     map[string][]byte
 	iconDir   string
 	pics      pictures
+	wall      []byte // your own wallpaper, only ever in memory
+	wallKey   string
+	wallIn    parts
 	up        updater
 	stateAt   time.Time
 	art       []byte // cover of what is playing
@@ -100,7 +103,11 @@ func (h *hub) handleLocked(l *link, m msg) {
 	switch m["t"] {
 	case "ping":
 		m := msg{"t": "pong"}
-		if keys := append(h.iconKeysLocked(), h.pics.keys()...); !l.greeted && len(keys) > 0 {
+		keys := append(h.iconKeysLocked(), h.pics.keys()...)
+		if h.wall != nil {
+			keys = append(keys, h.wallKey)
+		}
+		if !l.greeted && len(keys) > 0 {
 			m["have"] = keys
 		}
 		if !l.greeted && h.up.web != "" {
@@ -111,6 +118,9 @@ func (h *hub) handleLocked(l *link, m msg) {
 	case "state":
 		h.state, h.stateAt = m, time.Now()
 		h.tidyPicturesLocked()
+		if h.state["wall"] != h.wallKey {
+			h.wall, h.wallKey = nil, ""
+		}
 		h.publishLocked()
 	case "icon":
 		key, _ := m["key"].(string)
@@ -144,6 +154,16 @@ func (h *hub) handleLocked(l *link, m msg) {
 		n, _ := m["n"].(float64)
 		if h.pics.add(key, data, int(i), int(n)) {
 			h.tidyPicturesLocked() // the sign may have ended meanwhile
+			h.publishLocked()
+		}
+	case "wall":
+		key, _ := m["key"].(string)
+		data, _ := m["d"].(string)
+		i, _ := m["i"].(float64)
+		n, _ := m["n"].(float64)
+		// It may have been removed meanwhile.
+		if b := h.wallIn.add(key, data, int(i), int(n)); b != nil && h.state["wall"] == key {
+			h.wall, h.wallKey = b, key
 			h.publishLocked()
 		}
 	case "updq", "updd", "updgo":
@@ -187,6 +207,9 @@ func (h *hub) snapshotLocked() msg {
 		m["link"] = l.name
 		if !h.hasIconLocked(m["icon"]) {
 			delete(m, "icon") // still on its way
+		}
+		if h.wall == nil || m["wall"] != h.wallKey {
+			delete(m, "wall") // the weather stays until it is here
 		}
 		if apps, ok := m["apps"].([]any); ok {
 			row := []msg{}

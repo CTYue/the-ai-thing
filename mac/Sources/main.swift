@@ -147,6 +147,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let v = sentVolume { m["vol"] = v }
         if let p = music.message() { m["media"] = p }
         m["look"] = look
+        if let wall { m["wall"] = wall.key }
         let sign = signs.now
         if let sign { m["sign"] = sign.message.merging(["style": signs.style]) { a, _ in a } }
         let app = actor.target()
@@ -181,6 +182,10 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let k = sign?.pic, sentIcons.insert(k).inserted, let d = signs.jpeg(k) {
             sendParts("pic", k, d, l)
             log("sending the picture for a sign (\(d.count) bytes)")
+        }
+        if let w = wall, sentIcons.insert(w.key).inserted {
+            sendParts("wall", w.key, w.jpeg, l)
+            log("sending your wallpaper (\(w.jpeg.count) bytes)")
         }
     }
 
@@ -276,6 +281,33 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return m
     }
 
+    /// Your own wallpaper. Only ever in memory: it ends with the app, or when you remove it.
+    private var wall: Icon?
+    private lazy var wallWindow = SignWindow(signs) { _ in }
+    private func use(_ w: Icon?) {
+        if let old = wall, old.key != w?.key { sentIcons.remove(old.key) }   // the Car Thing drops it too, so send it again next time
+        wall = w
+        last = w == nil ? "Showing the weather" : active?.name == "bt" ? "Your picture can take half a minute over Bluetooth" : "Showing your picture"
+        sendState()
+    }
+    @objc private func chooseWall() { wallWindow.wallpaper { [weak self] in self?.use($0) } }
+    @objc private func removeWall() { use(nil) }
+
+    private func wallMenu() -> NSMenu {
+        let m = NSMenu()
+        func add(_ t: String, _ a: Selector?, on: Bool = false) {
+            let i = m.addItem(withTitle: t, action: a, keyEquivalent: "")
+            i.target = self; i.state = on ? .on : .off
+        }
+        add("Moving Weather", #selector(removeWall), on: wall == nil)
+        // An older program on the AI Thing would ignore the picture without a word.
+        if updater.menu(over: active?.name).action == nil { add("Choose a Picture…", #selector(chooseWall), on: wall != nil) }
+        else { add("Update the AI Thing to Use a Picture", nil) }
+        m.addItem(.separator())
+        add("Remove Picture", wall == nil ? nil : #selector(removeWall))
+        return m
+    }
+
     private static let looks = [("glass", "Glass"), ("light", "Light"), ("round", "Circles"), ("lock", "Lock Screen")]
     private var look: String {
         let v = UserDefaults.standard.string(forKey: "look") ?? ""
@@ -318,6 +350,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             i.state = id == look ? .on : .off
         }
         menu.addItem(withTitle: "Screen Design", action: nil, keyEquivalent: "").submenu = designs
+        menu.addItem(withTitle: "Wallpaper", action: nil, keyEquivalent: "").submenu = wallMenu()
         menu.addItem(withTitle: "Show a Sign", action: nil, keyEquivalent: "").submenu = signMenu()
         add("Edit Buttons…", #selector(edit))
         add("Open at Login", #selector(login), on: SMAppService.mainApp.status == .enabled)

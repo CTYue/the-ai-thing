@@ -12,9 +12,34 @@ const maxPictureSize = 150_000
 
 // pictures holds the photo of the sign that is up, on disk so it survives a restart. It arrives in parts.
 type pictures struct {
-	dir, key string
-	part     []byte
-	next     int
+	dir string
+	in  parts
+}
+
+// parts puts a picture back together. A part out of order drops the whole picture.
+type parts struct {
+	key  string
+	data []byte
+	next int
+}
+
+// add returns the picture once its last part has arrived.
+func (p *parts) add(key, data string, i, n int) []byte {
+	if i == 0 {
+		*p = parts{key: key}
+	}
+	b, err := base64.StdEncoding.DecodeString(data)
+	if err != nil || key != p.key || !iconKey.MatchString(key) || i != p.next || len(p.data)+len(b) > maxPictureSize {
+		*p = parts{}
+		return nil
+	}
+	p.data = append(p.data, b...)
+	if p.next++; p.next < n {
+		return nil
+	}
+	whole := p.data
+	*p = parts{}
+	return whole
 }
 
 func (p *pictures) open(dir string) {
@@ -27,24 +52,15 @@ func (p *pictures) open(dir string) {
 
 // add returns true when the last part of a picture has arrived.
 func (p *pictures) add(key, data string, i, n int) bool {
-	if i == 0 {
-		p.key, p.part, p.next = key, nil, 0
-	}
-	b, err := base64.StdEncoding.DecodeString(data)
-	if err != nil || p.dir == "" || key != p.key || !iconKey.MatchString(key) || i != p.next || len(p.part)+len(b) > maxPictureSize {
-		p.key, p.part = "", nil
-		return false
-	}
-	p.part = append(p.part, b...)
-	if p.next++; p.next < n {
+	b := p.in.add(key, data, i, n)
+	if b == nil || p.dir == "" {
 		return false
 	}
 	f := filepath.Join(p.dir, key+".jpg")
-	err = os.WriteFile(f+".new", p.part, 0o644)
+	err := os.WriteFile(f+".new", b, 0o644)
 	if err == nil {
 		err = os.Rename(f+".new", f)
 	}
-	p.key, p.part = "", nil
 	if err != nil {
 		log.Printf("pictures: %v", err)
 		return false

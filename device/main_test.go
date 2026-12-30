@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"io/fs"
 	mrand "math/rand"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -294,6 +295,59 @@ func TestSignPictureArrivesInPartsAndStays(t *testing.T) {
 	part(1, "te")
 	if k := h.pics.keys(); len(k) != 0 {
 		t.Fatalf("kept after the sign ended: %v", k)
+	}
+}
+
+func TestWallpaperStaysInMemoryUntilRemoved(t *testing.T) {
+	dir, secret := t.TempDir(), bytes.Repeat([]byte{7}, 32)
+	h := newHub(secret)
+	h.pics.open(dir)
+	h.up.root, _ = fs.Sub(web, "web")
+	var got [][]byte
+	l := h.addLink("bt", func(f []byte) error { got = append(got, f); return nil })
+	hi := hello()
+	h.receive(l, hi)
+	c := client(secret, hi, got[0])
+	say := func(m msg) { b, _ := json.Marshal(m); h.receive(l, c.seal(b)) }
+	part := func(key string, i int, s string) {
+		say(msg{"t": "wall", "key": key, "i": i, "n": 2, "d": base64.StdEncoding.EncodeToString([]byte(s))})
+	}
+	web := routes(h, nil, dir)
+	get := func(key string) (int, string) {
+		w := httptest.NewRecorder()
+		web.ServeHTTP(w, httptest.NewRequest("GET", "/wall/"+key, nil))
+		return w.Code, w.Body.String()
+	}
+	say(msg{"t": "state", "wall": "aa11"})
+	part("aa11", 0, "he")
+	if h.snapshotLocked()["wall"] != nil {
+		t.Fatal("wallpaper announced before it arrived")
+	}
+	part("aa11", 1, "llo")
+	if code, b := get("aa11"); h.snapshotLocked()["wall"] != "aa11" || code != 200 || b != "hello" {
+		t.Fatalf("got %d %q", code, b)
+	}
+	if code, _ := get("bb22"); code != 404 {
+		t.Fatal("served a picture that is not here")
+	}
+	say(msg{"t": "ping"})
+	m := msg{}
+	p, _ := c.open(got[len(got)-1])
+	json.Unmarshal(p, &m)
+	if have, _ := m["have"].([]any); len(have) != 1 || have[0] != "aa11" {
+		t.Fatalf("have %v", m["have"])
+	}
+	if files, _ := os.ReadDir(dir); len(files) != 0 {
+		t.Fatalf("written to disk: %v", files)
+	}
+	say(msg{"t": "state"})
+	if code, _ := get("aa11"); h.wall != nil || h.snapshotLocked()["wall"] != nil || code != 404 {
+		t.Fatal("kept after it was removed")
+	}
+	part("aa11", 0, "la")
+	part("aa11", 1, "te")
+	if h.wall != nil {
+		t.Fatal("came back after it was removed")
 	}
 }
 

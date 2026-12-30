@@ -87,6 +87,13 @@ func routes(h *hub, scr *screen, dir string) http.Handler {
 		}
 		http.ServeFile(w, r, f)
 	})
+	mux.HandleFunc("GET /wall/{key}", func(w http.ResponseWriter, r *http.Request) {
+		h.mu.Lock()
+		b, key := h.wall, h.wallKey
+		h.mu.Unlock()
+		w.Header().Set("Cache-Control", "no-store")
+		picture(w, r, b, key)
+	})
 	mux.HandleFunc("GET /art/{key}", func(w http.ResponseWriter, r *http.Request) {
 		h.mu.Lock()
 		b, key := h.art, h.artKey

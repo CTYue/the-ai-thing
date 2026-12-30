@@ -110,7 +110,8 @@ final class PictureModel: ObservableObject {
 
 struct PictureView: View {
     @ObservedObject var m: PictureModel
-    let signs: Signs, show: (Sign) -> Void, cancel: () -> Void, another: () -> CGImage?
+    let signs: Signs, show: (Sign) -> Void, cancel: () -> Void, another: (@escaping (CGImage) -> Void) -> Void
+    var wall: ((Icon) -> Void)?     // set when the picture is for the wallpaper instead of a sign
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -121,14 +122,18 @@ struct PictureView: View {
                 Text("Size")
                 Slider(value: $m.place.zoom, in: 1...4).frame(width: 150).accessibilityLabel("Size")
             }
-            TextField("Words on the picture (optional)", text: $m.words)
-            EndsRow(until: $m.until)
+            if wall == nil {
+                TextField("Words on the picture (optional)", text: $m.words)
+                EndsRow(until: $m.until)
+            } else {
+                Text("It stays until you remove it or quit The AiThing. It is never saved.").foregroundStyle(.secondary)
+            }
             if !m.problem.isEmpty { Text(m.problem).foregroundStyle(.red) }
             HStack {
-                Button("Choose Another…") { if let p = another() { m.photo = p; m.place = Placing() } }
+                Button("Choose Another…") { another { m.photo = $0; m.place = Placing() } }
                 Spacer()
                 Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
-                Button("Show", action: finish).keyboardShortcut(.defaultAction)
+                Button(wall == nil ? "Show" : "Use as Wallpaper", action: finish).keyboardShortcut(.defaultAction)
             }
         }.padding(20).frame(width: 540)
     }
@@ -136,6 +141,7 @@ struct PictureView: View {
     private var preview: some View {
         ZStack(alignment: .bottomLeading) {
             if let i = m.place.draw(m.photo) { Image(decorative: i, scale: 1).resizable().frame(width: 500, height: 300) }
+            if wall != nil { keys }
             if !m.words.isEmpty {
                 LinearGradient(colors: [.clear, .black.opacity(0.72)], startPoint: .top, endPoint: .bottom).frame(height: 150)
                 Text(m.words).font(.system(size: 46, weight: .heavy)).minimumScaleFactor(0.3).lineLimit(2).foregroundStyle(.white).padding(.horizontal, 27).padding(.bottom, 20)
@@ -146,7 +152,24 @@ struct PictureView: View {
         .accessibilityLabel("Preview. Drag to move the picture")
     }
 
+    /// Where the keys and the panel will be, so you can see what they cover. 500 points stand for 800 pixels.
+    private var keys: some View {
+        VStack(spacing: 35) {
+            HStack(spacing: 10) {
+                ForEach([("mic.fill", "#0a6cf0"), ("checkmark", "#119a3a"), ("xmark", "#dc231e"), ("stop.fill", "#14181f")], id: \.0) { icon, color in
+                    RoundedRectangle(cornerRadius: 32).fill(Color(sign: color).opacity(0.8)).stroke(.white.opacity(0.5)).frame(width: 111, height: 134)
+                        .overlay(Image(systemName: icon).font(.system(size: 34, weight: .semibold)).foregroundStyle(.white))
+                }
+            }
+            RoundedRectangle(cornerRadius: 32).fill(Color(sign: "#0d1424").opacity(0.66)).stroke(.white.opacity(0.5)).frame(width: 480, height: 88)
+        }.frame(width: 500, height: 300).allowsHitTesting(false).accessibilityHidden(true)
+    }
+
     private func finish() {
+        if let wall {
+            guard let i = m.place.draw(m.photo).flatMap(Icon.wall) else { m.problem = "This picture could not be prepared"; return }
+            return wall(i)
+        }
         guard let i = m.place.draw(m.photo).flatMap(Icon.screen) else { m.problem = "This picture could not be prepared"; return }
         do {
             var s = try signs.keep(i, words: m.words.trimmingCharacters(in: .whitespaces))
@@ -168,26 +191,52 @@ final class SignWindow {
         w.styleMask = [.titled, .closable]
         w.isReleasedWhenClosed = false
         window = w
-        NSApp.activate(ignoringOtherApps: true)
-        w.showInMiddle()
+        NSApp.comeForward { w.showInMiddle() }
     }
     private func done(_ s: Sign?) { window?.close(); if let s { show(s) } }
 
     func words(_ id: String = "own", ends: Bool = false) { open("Write or Change a Sign", SignView(m: SignModel(signs, id, ends: ends), show: { [weak self] in self?.done($0) }, cancel: { [weak self] in self?.done(nil) })) }
 
     func picture() {
-        guard let p = choose() else { return }
-        open("Show a Picture", PictureView(m: PictureModel(p), signs: signs, show: { [weak self] in self?.done($0) }, cancel: { [weak self] in self?.done(nil) }, another: { [weak self] in self?.choose() }))
+        choose { [weak self] p in
+            guard let self else { return }
+            self.open("Show a Picture", PictureView(m: PictureModel(p), signs: self.signs, show: { [weak self] in self?.done($0) }, cancel: { [weak self] in self?.done(nil) }, another: { [weak self] in self?.choose($0) }))
+        }
     }
 
-    private func choose() -> CGImage? {
-        NSApp.activate(ignoringOtherApps: true)
+    func wallpaper(_ use: @escaping (Icon) -> Void) {
+        choose { [weak self] p in
+            guard let self else { return }
+            var v = PictureView(m: PictureModel(p), signs: self.signs, show: { _ in }, cancel: { [weak self] in self?.done(nil) }, another: { [weak self] in self?.choose($0) })
+            v.wall = { [weak self] in use($0); self?.done(nil) }
+            self.open("Use a Picture as Wallpaper", v)
+        }
+    }
+
+    private var picking: NSOpenPanel?
+    /// Never modal: that would stop every timer, and with them the buttons on the AI Thing.
+    private func choose(_ use: @escaping (CGImage) -> Void) {
+        picking?.cancel(nil)
         let o = NSOpenPanel()
         o.allowedContentTypes = [.image]
         o.message = "Choose a picture for the AI Thing"
-        guard o.runModal() == .OK, let u = o.url else { return nil }
-        if let i = Placing.load(u) { return i }
-        let a = NSAlert(); a.messageText = "This picture could not be opened"; a.runModal()
-        return nil
+        picking = o
+        NSApp.comeForward { [weak self] in
+            o.begin { answer in
+                if self?.picking === o { self?.picking = nil }
+                guard answer == .OK, let u = o.url else { return }
+                if let i = Placing.load(u) { return use(i) }
+                log("could not open a chosen picture")
+                self?.problem()
+            }
+            o.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    private func problem() {
+        let a = NSAlert()
+        a.messageText = "This picture could not be opened"
+        a.informativeText = "Try another one, such as a JPEG, PNG or HEIC."
+        a.runModal()
     }
 }

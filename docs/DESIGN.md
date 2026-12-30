@@ -1,6 +1,6 @@
 # How The Ai Thing is designed and built
 
-The [README](../README.md) covers setup and daily use. This file explains why the screen looks and behaves as it does, how the parts work, and what is still unproven. Last updated 2026-12-29.
+The [README](../README.md) covers setup and daily use. This file explains why the screen looks and behaves as it does, how the parts work, and what is still unproven. Last updated 2026-12-30.
 
 ## Names
 
@@ -28,7 +28,10 @@ New visual ideas are shown as an HTML page first, discussed, and built only afte
 | A sign can end by itself | The user asked for it. The Mac sends the time left, not the time of day, because the device's clock is wrong. The device counts down alone, so it also works while the Mac sleeps |
 | No also deletes | "No, not that" is what you mean. A recording takes one press, a written message two within 5 seconds, because it may be long. Stop keeps your words |
 | Terminal asks macOS what is running | Claude Code's bottom line changes, so reading only the screen broke Yes. The screen is read alone only when macOS cannot tell, such as over SSH |
-| Updates start with a click | Over Bluetooth a whole program takes about half an hour and slows the buttons |
+| Updates start with a click | Over Bluetooth a whole program takes 15 to 30 minutes and slows the buttons (16 on 2026-12-30) |
+| Over your own picture the glass is frosted | Chosen from three. Clear glass made words hard to read on busy photos |
+| Windows open by opening the running app again (`comeForward`) | macOS refuses `activate` from an app that has been in the background, and its windows then ignore clicks |
+| Your own wallpaper is only in memory | The user asked that it does not persist. Removing it, or quitting the Mac app, brings the weather back |
 | Sign pictures are not kept | The user wants to choose one each time. Both sides delete a picture when its sign ends |
 | The small line names the day, never "tomorrow" | "Back tomorrow" would be wrong after midnight |
 | Do Not Disturb is red | The user asked for it. Red already means stop |
@@ -78,7 +81,7 @@ Mac app (Swift)  <-- USB or Bluetooth, encrypted -->  the-ai-thing (Go)  <-- HTT
 
 Each message is JSON sealed with AES-256-GCM, at most 8 KB. USB is preferred when both links are up. Presses are never queued: a Yes pressed while disconnected must not arrive later. Counters and fresh random values per session stop replays.
 
-- Mac to device: `state` (with `sign` while one is up), `icon` (one picture), `pic` (a photo for a sign, in parts, held in `pictures/` only while its sign is up), `art` (a cover in parts of 5,000 bytes), `result` (answer to a press).
+- Mac to device: `state` (with `sign` while one is up), `icon` (one picture), `pic` (a photo for a sign, in parts, held in `pictures/` only while its sign is up), `wall` (your own wallpaper, in parts, held only in memory while the state names it), `art` (a cover in parts of 5,000 bytes), `result` (answer to a press).
 - Device to Mac: `press` with an action, `unsign` with the number of the sign that was touched, `target` with a direction or an app id.
 - The page reads `/events` and posts to `/do/{action}` and `/pick/{app}`. The device announces a picture only once it has arrived.
 
@@ -132,8 +135,8 @@ Each message is JSON sealed with AES-256-GCM, at most 8 KB. USB is preferred whe
 
 ## Not proven yet
 
-- A whole program sent over Bluetooth, about half an hour. On 2026-12-29 a screen update went over Bluetooth in 75 seconds and was in use 45 seconds later.
 - No deleting a message or a recording in ChatGPT, Claude and Muse. In Claude Code both worked on 2026-12-29.
+- Removing your own wallpaper on the real Car Thing. On 2026-12-30 the user chose a picture and it was sent over Bluetooth. Showing and removing it were tested in Chrome.
 - Signs chosen by hand from the Mac menu and the two sign windows. On 2026-12-29 the Car Thing showed a sign and a picture at 60 frames per second in the rain, one touch took each down, and a 57 KB picture took about 25 seconds over Bluetooth.
 - **One freeze.** The Car Thing froze 3 to 9 minutes after the first glass version was installed on 2026-12-29. The cause is unknown. Later runs of 20 and about 17 minutes were fine.
 - Stopping real dictation with the invisible window.
