@@ -8,6 +8,10 @@ Turns a Spotify Car Thing running [Nocturne](https://github.com/usenocturne/noct
 
 I saw a picture of a small USB macro keyboard made for working with AI: a green check, a red cross, a microphone, one blank key and a knob. I liked the idea, but I didn't really like that keyboard.
 
+<img src="docs/photos/idea.jpg" width="480" alt="A comic-style drawing of a black USB keyboard with a green check, a red cross, a microphone, a blank key and a knob">
+
+*The kind of keyboard I mean. This picture was generated with Meta's AI.*
+
 Then I remembered the Car Thing I already had. It has a screen, a big dial and real buttons, and Spotify had stopped supporting it. So instead of buying another gadget, I gave the old one a new job.
 
 ## What it looks like
