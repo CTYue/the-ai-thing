@@ -272,9 +272,11 @@ function turn(up) {
   if (vol >= 0) vol = Math.min(100, Math.max(0, vol + (up ? 4 : -4)));   // shown at once; the Mac then sends the real level
   draw(); music(up ? "up" : "down");
 }
+for (const t of ["pointerdown", "pointermove", "pointerup", "wheel", "keydown", "keyup"]) addEventListener(t, () => Sky.rest(), { capture: true, passive: true });
 function show(to, dir = to === "ai" ? 1 : -1) {
   before = "";
   if (to === page) return;
+  Sky.rest();
   localStorage.setItem("page", page = to);
   volUntil = 0; draw();
   for (const e of $("footer").children) e.animate([{ transform: `translateX(${dir * 90}px)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 220, easing: "ease-out" });

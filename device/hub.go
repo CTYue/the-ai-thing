@@ -18,6 +18,7 @@ type link struct {
 	pending *session
 	live    *session
 	seen    time.Time
+	greeted bool // told which pictures are already here
 }
 
 type hub struct {
@@ -28,6 +29,7 @@ type hub struct {
 	links     []*link
 	state     msg
 	icons     map[string][]byte
+	iconDir   string
 	stateAt   time.Time
 	art       []byte // cover of what is playing
 	artKey    string
@@ -74,7 +76,7 @@ func (h *hub) receive(l *link, f []byte) {
 	err := errFrame
 	if l.pending != nil {
 		if p, err = l.pending.open(f); err == nil {
-			l.live, l.pending = l.pending, nil
+			l.live, l.pending, l.greeted = l.pending, nil, false
 		}
 	}
 	if err != nil && l.live != nil {
@@ -94,7 +96,12 @@ func (h *hub) receive(l *link, f []byte) {
 func (h *hub) handleLocked(l *link, m msg) {
 	switch m["t"] {
 	case "ping":
-		h.sendLocked(l, msg{"t": "pong"})
+		m := msg{"t": "pong"}
+		if keys := h.iconKeysLocked(); !l.greeted && len(keys) > 0 {
+			m["have"] = keys
+		}
+		l.greeted = true
+		h.sendLocked(l, m)
 	case "state":
 		h.state, h.stateAt = m, time.Now()
 		h.publishLocked()
@@ -102,9 +109,7 @@ func (h *hub) handleLocked(l *link, m msg) {
 		key, _ := m["key"].(string)
 		data, _ := m["jpg"].(string)
 		if b, err := base64.StdEncoding.DecodeString(data); err == nil && key != "" {
-			if len(h.icons) < 200 { // about 1 MB
-				h.icons[key] = b
-			}
+			h.keepIconLocked(key, b)
 			h.publishLocked()
 		}
 	case "art":

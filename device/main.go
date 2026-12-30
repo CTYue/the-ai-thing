@@ -160,6 +160,7 @@ func main() {
 		log.Fatal("secret must be 64 hex characters")
 	}
 	h := newHub(secret)
+	h.loadIcons(filepath.Join(*dir, "icons"))
 	scr := newScreen(*dir)
 	scr.apply()
 	want := make(chan bool, 16)

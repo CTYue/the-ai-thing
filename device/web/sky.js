@@ -2,7 +2,7 @@
 const Sky = (() => {
   const W = 800, H = 480, FRAME = 1000 / 30, rnd = (a, b) => a + Math.random() * (b - a);
   let x, kind = "", day = true, clouds = [], drops = [], flakes = [], stars = [], splashes = [], sprite, glow;
-  let floor = 314, before = 0, flash = 0, nextFlash = 0, bolt = [], shooting = null, nextShoot = 0, running = false, frames = 0;
+  let floor = 314, before = 0, flash = 0, nextFlash = 0, bolt = [], shooting = null, nextShoot = 0, running = false, frames = 0, still = 0;
 
   function soft(w, h, draw) { const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d")); return c; }
   function makeCloud(color) {
@@ -115,6 +115,7 @@ const Sky = (() => {
     if (!kind) { running = false; return; }
     requestAnimationFrame(tick);
     if (now - before < FRAME - 4) return;
+    if (now < still) { before = now; return; }
     const dt = Math.min(.1, (now - before) / 1000), t = now / 1000;
     before = now;
     frames++;
@@ -192,5 +193,7 @@ const Sky = (() => {
     }
     x.globalAlpha = 1;
   }
-  return { attach(c) { c.width = W; c.height = H; x = c.getContext("2d"); }, set, land(y) { floor = y; }, get frames() { return frames; } };
+  // Bending a moving sky takes all the graphics chip has, so the weather waits while you touch something.
+  function rest(ms = 700) { still = Math.max(still, performance.now() + ms); }
+  return { rest, attach(c) { c.width = W; c.height = H; x = c.getContext("2d"); }, set, land(y) { floor = y; }, get frames() { return frames; } };
 })();

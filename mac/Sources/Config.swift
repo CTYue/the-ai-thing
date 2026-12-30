@@ -28,18 +28,13 @@ struct Config: Codable {
         ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/ai-keys")
     static let file = folder.appendingPathComponent("config.json")
 
-    static func load() throws -> Config {
+    /// The original buttons. Only people who write their own rules have a config.json.
+    static func original() throws -> Config {
         guard FileManager.default.fileExists(atPath: file.path) else { return standard }
         return try JSONDecoder().decode(Config.self, from: Data(contentsOf: file))
     }
 
-    static func writeDefaultIfMissing() throws {
-        guard !FileManager.default.fileExists(atPath: file.path) else { return }
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let e = JSONEncoder()
-        e.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        try e.encode(standard).write(to: file)
-    }
+    static func load() throws -> Config { try Choices.load().applied(to: original()) }
 
     // "Always allow" and "Allow for this session" are deliberately absent: one tap approves one thing.
     static let yes = ["Allow once", "Allow", "Approve", "Approve once",

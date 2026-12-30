@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"io/fs"
 	mrand "math/rand"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -190,5 +192,39 @@ func TestRunningSlot(t *testing.T) {
 		if got, ok := runningSlot(in); ok != (want != "") || (ok && got != want) {
 			t.Errorf("%q: %q %v", in, got, ok)
 		}
+	}
+}
+
+func TestPicturesSurviveARestart(t *testing.T) {
+	dir, secret := filepath.Join(t.TempDir(), "icons"), bytes.Repeat([]byte{7}, 32)
+	jpg := []byte{0xff, 0xd8, 1, 2, 0xff, 0xd9}
+	h := newHub(secret)
+	h.loadIcons(dir)
+	h.keepIconLocked("aa11", jpg)
+	h.keepIconLocked("../evil", jpg)
+	if err := os.WriteFile(filepath.Join(dir, "bb22.jpg"), jpg[:4], 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h = newHub(secret)
+	h.loadIcons(dir)
+	if !bytes.Equal(h.icons["aa11"], jpg) || len(h.icons) != 1 {
+		t.Fatalf("want only the whole picture, got %d", len(h.icons))
+	}
+	var got [][]byte
+	l := h.addLink("bt", func(f []byte) error { got = append(got, f); return nil })
+	hi := hello()
+	h.receive(l, hi)
+	c := client(secret, hi, got[0])
+	for _, want := range []string{`{"have":["aa11"],"t":"pong"}`, `{"t":"pong"}`} {
+		h.receive(l, c.seal([]byte(`{"t":"ping"}`)))
+		if p, err := c.open(got[len(got)-1]); err != nil || string(p) != want {
+			t.Fatalf("want %s, got %s %v", want, p, err)
+		}
+	}
+	for i := 0; i <= maxIcons; i++ {
+		h.keepIconLocked(string(rune('a'+i%26))+string(rune('a'+i/26)), jpg)
+	}
+	if f, _ := filepath.Glob(filepath.Join(dir, "*")); len(h.icons) > maxIcons || len(f) != len(h.icons) {
+		t.Fatalf("store not kept small: %d in memory, %d files", len(h.icons), len(f))
 	}
 }

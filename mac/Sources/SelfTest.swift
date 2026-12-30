@@ -53,6 +53,14 @@ func selfTest() -> Bool {
     mu.take(Data("{}".utf8))
     check(mu.message() == nil && mu.state == "", "clears when nothing plays")
 
+    var box = Outbox()
+    for m: Message in [["t": "state", "v": 1], ["t": "icon", "key": "a"], ["t": "art", "key": "old"], ["t": "art", "key": "new"],
+                       ["t": "ping"], ["t": "result", "id": 1], ["t": "result", "id": 2], ["t": "state", "v": 2], ["t": "ping"]] { box.add(m) }
+    var order: [String] = []
+    while let m = box.next() { order.append((m["t"] as! String) + ((m["v"] ?? m["id"] ?? m["key"]).map { "\($0)" } ?? "")) }
+    check(order == ["result1", "result2", "state2", "ping", "icona", "artnew"], "answers go before pictures, old states are dropped")
+    check(box.isEmpty, "outbox empties")
+
     let sample = #"{"current":{"temperature_2m":60.6,"weather_code":63,"is_day":0}}"#
     check(Weather.parse(Data(sample.utf8)) == Weather.Now(scene: "rain-night", words: "61° Rain"), "reads the weather")
     check(Weather.parse(Data("{}".utf8)) == nil, "ignores a bad weather answer")
@@ -64,6 +72,21 @@ func selfTest() -> Bool {
     check(Keys.parse("hyper+q") == nil, "unknown modifier")
     let round = try? JSONDecoder().decode(Config.self, from: JSONEncoder().encode(Config.standard))
     check(round?.apps.count == Config.standard.apps.count, "config survives a round trip")
+
+    var mine = Choices()
+    mine.set("yes", [Rule(click: ["Ship it", "Always allow", "Allow for this session"]), Rule(keys: ["return"])], app: "claude")
+    mine.set("yes", [Rule(keys: ["return"])], app: "terminal")
+    mine.set("stop", [], app: "claude")
+    mine.hide(true, app: "vscode")
+    let used = mine.applied(to: .standard), cl = used.apps.first { $0.id == "claude" }!
+    check(cl.actions["yes"]!.count == 1 && cl.actions["yes"]![0].click == ["Ship it"], "your Yes can never approve for good or press keys blindly")
+    check(cl.actions["stop"]!.isEmpty && cl.actions["no"]!.count == 2, "changes only the button you changed")
+    check(used.apps.first { $0.id == "terminal" }!.actions["yes"]!.allSatisfy { $0.when != nil }, "Terminal's Yes stays built in")
+    check(!used.apps.contains { $0.id == "vscode" }, "a hidden app is left out")
+    mine.set("yes", nil, app: "claude"); mine.set("stop", nil, app: "claude")
+    check(mine.apps["claude"] == nil, "nothing is kept for an app back to its original buttons")
+    check(Config.yes.allSatisfy { !Choices.lasting($0) } && Choices.lasting("Yes, and don’t ask again") && Choices.lasting("Allow all edits"), "tells lasting approvals apart")
+    check(PanelState.name(47, .command) == "cmd+." && PanelState.name(0, []) == nil && PanelState.name(36, .shift) == nil && PanelState.name(53, []) == "escape", "records only safe shortcuts")
     print(bad == 0 ? "All Mac checks passed" : "\(bad) failed")
     return bad == 0
 }

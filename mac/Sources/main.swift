@@ -90,7 +90,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func linkChanged() {
         bt?.wanted = usb?.live != true
-        sentIcons = []
+        sentIcons = active?.has ?? []
         sentArt = nil
         if active == nil { _ = actor.stopAudio() }
         sendState()
@@ -175,7 +175,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func sendArt(_ l: Link) {
         guard let a = music.art, sentArt != a.key, music.message() != nil else { return }
         sentArt = a.key
-        let size = 5000, n = (a.jpeg.count + size - 1) / size
+        let size = 1800, n = (a.jpeg.count + size - 1) / size
         for i in 0..<n {
             l.send(["t": "art", "key": a.key, "i": i, "n": n, "d": Data(a.jpeg.dropFirst(i * size).prefix(size)).base64EncodedString()])
         }
@@ -221,7 +221,6 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(withTitle: "Screen Design", action: nil, keyEquivalent: "").submenu = designs
         add("Edit Buttons…", #selector(edit))
-        add("Reload Buttons", #selector(reload))
         add("Open at Login", #selector(login), on: SMAppService.mainApp.status == .enabled)
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit The AiThing", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -233,11 +232,15 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func openBluetooth() {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth")!)
     }
+    private let buttons = ButtonsWindow()
     @objc private func edit() {
-        do { try Config.writeDefaultIfMissing(); NSWorkspace.shared.open(Config.file) } catch { last = error.localizedDescription }
+        do {
+            let base = try Config.original(), mine = try Choices.load()
+            buttons.show(ButtonsModel(base: base, choices: mine, title: { [weak self] in self?.assistant($0) ?? $0.name }) { [weak self] in self?.reload() })
+        } catch { last = "Your button settings have a mistake"; log("\(error)") }
     }
-    @objc private func reload() {
-        do { actor.config = try Config.load(); last = "Buttons loaded" } catch { last = "config.json has a mistake; keeping the old buttons"; log("\(error)") }
+    private func reload() {
+        do { actor.config = try Config.load(); actor.forgetClosed(); sendState() } catch { last = "Your button settings have a mistake"; log("\(error)") }
     }
     @objc private func login() {
         do {
@@ -266,4 +269,12 @@ let app = NSApplication.shared
 let delegate = Delegate()
 app.delegate = delegate
 app.setActivationPolicy(.accessory)
+// Never seen, but copy, paste and close need it in the Edit Buttons window.
+let edit = NSMenu()
+for (t, a, k) in [("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"), ("Paste", #selector(NSText.paste(_:)), "v"),
+                  ("Select All", #selector(NSText.selectAll(_:)), "a"), ("Close", #selector(NSWindow.performClose(_:)), "w")] {
+    edit.addItem(withTitle: t, action: a, keyEquivalent: k)
+}
+app.mainMenu = NSMenu()
+app.mainMenu?.addItem(withTitle: "Edit", action: nil, keyEquivalent: "").submenu = edit
 app.run()

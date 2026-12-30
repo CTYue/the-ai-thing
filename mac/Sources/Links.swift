@@ -40,6 +40,31 @@ final class Session {
 
 typealias Message = [String: Any]
 
+/// What waits for a slow link. Pictures go last, and only the newest state is worth sending.
+struct Outbox {
+    private var first: [Message] = [], later: [Message] = []
+    var isEmpty: Bool { first.isEmpty && later.isEmpty }
+
+    mutating func add(_ m: Message) {
+        let t = m["t"] as? String
+        switch t {
+        case "icon": later.append(m)
+        case "art":
+            later.removeAll { $0["t"] as? String == "art" && $0["key"] as? String != m["key"] as? String }
+            later.append(m)
+        case "state", "ping":
+            first.removeAll { $0["t"] as? String == t }
+            first.append(m)
+        default: first.append(m)
+        }
+    }
+
+    mutating func next() -> Message? {
+        if !first.isEmpty { return first.removeFirst() }
+        return later.isEmpty ? nil : later.removeFirst()
+    }
+}
+
 /// Handshake and heartbeat shared by both transports. Everything runs on the main queue.
 class Link {
     let name: String
@@ -49,7 +74,10 @@ class Link {
     private var cn = Data()
     private var session: Session?
     private var heard = Date.distantPast
+    private var asked: Date?
     private(set) var live = false
+    /// Pictures the Car Thing said it already has.
+    private(set) var has: Set<String> = []
 
     init(name: String, secret: Data) { self.name = name; self.secret = secret }
 
@@ -73,23 +101,41 @@ class Link {
             }
             guard let p = try session?.open(f), let m = try JSONSerialization.jsonObject(with: p) as? Message else { return }
             heard = Date()
+            if let a = asked, m["t"] as? String == "pong" {
+                asked = nil
+                let s = heard.timeIntervalSince(a)
+                if s > 1.5 { log(String(format: "%@: slow, %.1f s to answer", name, s)) }
+            }
+            if let k = m["have"] as? [String] { has = Set(k) }
             if !live { live = true; log("\(name): connected"); onChange?() }
             onMessage?(self, m)
         } catch { log("\(name): ignored a frame (\(error)). If this repeats, run scripts/install-device again.") }
     }
 
     func send(_ m: Message) {
-        guard let s = session else { return }
-        do { write(try s.seal(JSONSerialization.data(withJSONObject: m))) } catch { log("\(name): \(error)") }
+        if let f = seal(m) { write(f) }
     }
+
+    /// Frames are numbered here, so seal them in the order they leave.
+    func seal(_ m: Message) -> Data? {
+        guard let s = session else { return nil }
+        do { return try s.seal(JSONSerialization.data(withJSONObject: m)) } catch { log("\(name): \(error)"); return nil }
+    }
+
+    var ready: Bool { session != nil }
 
     func closed() {
         session = nil
+        asked = nil
+        has = []
         if live { live = false; log("\(name): disconnected"); onChange?() }
     }
 
     func beat() {
-        if session != nil { send(["t": "ping"]) }
+        if session != nil {
+            if asked == nil { asked = Date() }
+            send(["t": "ping"])
+        }
         if live, Date().timeIntervalSince(heard) > 13 { drop(); closed() }
     }
 }
@@ -170,6 +216,7 @@ final class BluetoothLink: Link {
     private var rxChar: CBCharacteristic?
     private var queue: [Data] = []
     private var writing = false
+    private var outbox = Outbox()
     private var parts = Data(), nextPart: UInt8 = 0
     private var started = Date()
     /// USB is preferred, so Bluetooth stays idle while a cable link is up.
@@ -214,7 +261,7 @@ final class BluetoothLink: Link {
 
     func ready(_ s: CBService) {
         for c in s.characteristics ?? [] {
-            if c.uuid == Self.rx { rxChar = c }
+            if c.uuid == Self.rx { rxChar = c; log("bt: fast sending \(c.properties.contains(.writeWithoutResponse) ? "on" : "off")") }
             if c.uuid == Self.tx { device?.setNotifyValue(true, for: c) }
         }
     }
@@ -226,6 +273,12 @@ final class BluetoothLink: Link {
         parts += d.dropFirst()
         nextPart += 1
         if h & 0x80 != 0 { let f = parts; parts = Data(); nextPart = 0; handle(f) }
+    }
+
+    override func send(_ m: Message) {
+        guard ready else { return }
+        outbox.add(m)
+        pump()
     }
 
     override func write(_ f: Data) {
@@ -243,14 +296,24 @@ final class BluetoothLink: Link {
 
     func pump(finished: Bool = false) {
         if finished { writing = false }
+        // Choose the next message only when the last one is out, so urgent ones can pass the pictures.
+        if !writing, queue.isEmpty {
+            while let m = outbox.next() { if let f = seal(m) { return write(f) } }
+        }
         guard !writing, !queue.isEmpty, let d = device, let c = rxChar else { return }
+        // Several packets fit in one radio turn when the Car Thing need not confirm each of them.
+        if c.properties.contains(.writeWithoutResponse) {
+            while !queue.isEmpty, d.canSendWriteWithoutResponse { d.writeValue(queue.removeFirst(), for: c, type: .withoutResponse) }
+            if queue.isEmpty { pump() }
+            return
+        }
         writing = true
         d.writeValue(queue.removeFirst(), for: c, type: .withResponse)
     }
 
     override func drop() {
         let d = device
-        device = nil; rxChar = nil; queue = []; writing = false
+        device = nil; rxChar = nil; queue = []; outbox = Outbox(); writing = false
         if let d, let c = central, c.state == .poweredOn { c.cancelPeripheralConnection(d) }
         if let c = central, c.state == .poweredOn { c.stopScan() }
         closed()
@@ -290,6 +353,7 @@ final class BluetoothProxy: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     func peripheral(_ p: CBPeripheral, didUpdateValueFor c: CBCharacteristic, error: Error?) {
         if let v = c.value { link.received(v) }
     }
+    func peripheralIsReady(toSendWriteWithoutResponse p: CBPeripheral) { if link.isCurrent(p) { link.pump() } }
     func peripheral(_ p: CBPeripheral, didWriteValueFor c: CBCharacteristic, error: Error?) {
         if let error { log("bt: \(error.localizedDescription)"); link.drop() } else { link.pump(finished: true) }
     }

@@ -32,7 +32,7 @@ type propMap = map[string]map[string]dbus.Variant
 var objects = map[dbus.ObjectPath]propMap{
 	svcPath: {ifSvc: {"UUID": dbus.MakeVariant(svcUUID), "Primary": dbus.MakeVariant(true)}},
 	rxPath: {ifChar: {"UUID": dbus.MakeVariant(rxUUID), "Service": dbus.MakeVariant(svcPath),
-		"Flags": dbus.MakeVariant([]string{"write"})}},
+		"Flags": dbus.MakeVariant([]string{"write", "write-without-response"})}},
 	txPath: {ifChar: {"UUID": dbus.MakeVariant(txUUID), "Service": dbus.MakeVariant(svcPath),
 		"Flags": dbus.MakeVariant([]string{"notify"})}},
 }
@@ -73,19 +73,33 @@ type bleServer struct {
 	link *link
 }
 
-type rxChar struct{ s *bleServer }
+type rxChar struct{}
 
-func (c rxChar) WriteValue(v []byte, opts map[string]dbus.Variant) *dbus.Error {
-	c.s.mu.Lock()
-	if m, ok := opts["mtu"].Value().(uint16); ok && m >= 23 {
-		c.s.mtu = int(m)
+// WriteValue only acknowledges: took has already read the packet.
+func (rxChar) WriteValue([]byte, map[string]dbus.Variant) *dbus.Error { return nil }
+
+// took reads what the Mac writes. godbus runs exported methods in parallel, which
+// could swap packets sent back to back, so they are read here, in order of arrival.
+func (s *bleServer) took(m *dbus.Message) {
+	path, _ := m.Headers[dbus.FieldPath].Value().(dbus.ObjectPath)
+	name, _ := m.Headers[dbus.FieldMember].Value().(string)
+	if m.Type != dbus.TypeMethodCall || path != rxPath || name != "WriteValue" || len(m.Body) != 2 {
+		return
 	}
-	f := c.s.join.add(v)
-	c.s.mu.Unlock()
+	v, ok := m.Body[0].([]byte)
+	opts, _ := m.Body[1].(map[string]dbus.Variant)
+	if !ok {
+		return
+	}
+	s.mu.Lock()
+	if n, ok := opts["mtu"].Value().(uint16); ok && n >= 23 {
+		s.mtu = int(n)
+	}
+	f := s.join.add(v)
+	s.mu.Unlock()
 	if f != nil {
-		c.s.hub.receive(c.s.link, f)
+		s.hub.receive(s.link, f)
 	}
-	return nil
 }
 
 type txChar struct{}
@@ -110,7 +124,7 @@ func (s *bleServer) notify(f []byte) error {
 }
 
 func (s *bleServer) run(lost <-chan struct{}) error {
-	conn, err := dbus.ConnectSystemBus()
+	conn, err := dbus.ConnectSystemBus(dbus.WithIncomingInterceptor(s.took))
 	if err != nil {
 		return err
 	}
@@ -126,7 +140,7 @@ func (s *bleServer) run(lost <-chan struct{}) error {
 	}
 	export(props{advert}, advPath, ifProps)
 	export(adv{}, advPath, ifAdv)
-	export(rxChar{s}, rxPath, ifChar)
+	export(rxChar{}, rxPath, ifChar)
 	export(txChar{}, txPath, ifChar)
 	if err != nil {
 		return err

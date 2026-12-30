@@ -4,6 +4,14 @@
 
 Turns a Spotify Car Thing running [Nocturne](https://github.com/usenocturne/nocturne) 4.1 into a four-key control pad for AI apps on a Mac: **Audio, YES, NO, STOP**. It connects over USB or Bluetooth.
 
+## Where the idea came from
+
+I saw a picture of a small USB macro keyboard made for working with AI: a green check, a red cross, a microphone, one blank key and a knob. I liked the idea, but I didn't really like that keyboard.
+
+Then I remembered the Car Thing I already had. It has a screen, a big dial and real buttons, and Spotify had stopped supporting it. So instead of buying another gadget, I gave the old one a new job.
+
+## What it looks like
+
 ![The keys Audio, Yes, No and Stop above a panel showing the song that is playing](docs/screenshots/song.png)
 
 | Pick an AI app | It needs your answer | It is listening |
@@ -148,7 +156,18 @@ open "/Applications/The AiThing.app"
 
 YES never clicks "Always allow" or "Allow for this session". It only looks in the front window, except for Skydive, which floats above other apps. In code editors, keys only click buttons and never type.
 
-Choose **Edit Buttons** in the menu bar to change labels, shortcuts or apps. Rules are tried in order and the first that applies wins.
+### Change the buttons
+
+Click The AiThing icon in the Mac menu bar and choose **Edit Buttons**. Pick an app on the left, then **Change** next to a button:
+
+- Choose which button names in the app it looks for, and add your own.
+- Give Audio, No or Stop a keyboard shortcut, or make a button do nothing.
+- Hide an app from the Car Thing.
+- **Restore Original Buttons** undoes your changes for that app.
+
+Yes cannot have a keyboard shortcut or a name such as "Always allow", so one press never approves more than one thing. In Terminal, Yes, No and Stop are built in, because they read the screen first.
+
+Your changes are kept in `~/.config/ai-keys/buttons.json`. To write your own rules or add an app, put a `config.json` next to it, in the form of `mac/Sources/Config.swift`, and open the app again.
 
 ## The Audio light
 
@@ -189,7 +208,7 @@ defaults write local.aikeys.mac assistant.muse "Name"
 ## Known limits
 
 - Nocturne's music features are off while The Ai Thing is showing.
-- Control+Space is also a macOS shortcut for switching input sources. If you use it for that, change Skydive's shortcut in ChatGPT and in `config.json`.
+- Control+Space is also a macOS shortcut for switching input sources. If you use it for that, change Skydive's shortcut in ChatGPT and under **Edit Buttons**.
 - The app is signed only for local use. After a rebuild, macOS may need Accessibility switched off and on again.
 - Web versions of AI apps in a browser support Audio only.
 
