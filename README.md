@@ -20,16 +20,105 @@ Running over Bluetooth, on a rainy evening:
 
 This is an early personal project, tested with one Car Thing and one Mac (Apple silicon, macOS 27). The device froze once during development and the cause is unknown. Use it at your own risk.
 
-## Set up
+## Install
 
-1. `scripts/build`
-2. Plug the Car Thing straight into the Mac and wait for Nocturne to start.
-3. `scripts/install-device`. This also pairs it with this Mac, so it needs USB once.
-4. Move `build/The Ai Thing.app` to Applications and open it. Allow **Accessibility**, **Bluetooth** and **Local Network** when asked.
+You need:
 
-Dictation must be on in System Settings > Keyboard.
+- A Spotify Car Thing and a USB **data** cable. Some cables only charge.
+- A Mac with Apple silicon and macOS 15 or later. Only macOS 27 has been tested.
 
-After that, use USB or power the Car Thing from any charger and it connects over Bluetooth. USB is used when both are available. There is no Bluetooth pairing step in System Settings.
+### 1. Put Nocturne on the Car Thing
+
+Skip this if yours already runs Nocturne 4.1.
+
+Follow [Nocturne's install page](https://usenocturne.com/install) and flash the Car Thing from your browser. Nocturne says this takes about 5 to 10 minutes. This replaces Spotify's software. Nocturne says breaking the device is nearly impossible, but flashing always carries some risk.
+
+When it is done, the Car Thing shows Nocturne's own screen. You do not need Nocturne's phone app or a subscription for The Ai Thing.
+
+### 2. Download and build
+
+Open Terminal on your Mac and install Apple's command line tools, if you do not have them yet:
+
+```bash
+xcode-select --install
+```
+
+When that has finished:
+
+```bash
+git clone https://github.com/CTYue/the-ai-thing.git
+cd the-ai-thing
+scripts/build
+```
+
+The first build also downloads Go into the project folder. It ends with `Built build/The Ai Thing.app and build/aikeysd`.
+
+### 3. Install on the Car Thing
+
+1. Plug the Car Thing straight into the Mac, not through a hub, and wait for Nocturne to start.
+2. Run:
+
+```bash
+scripts/install-device
+```
+
+The four keys appear within about 20 seconds. This step also pairs the Car Thing with this Mac, so it needs USB. It does not change Nocturne's firmware: it adds a folder and a start setting under `/opt/nocturne`.
+
+### 4. Install the Mac app
+
+```bash
+cp -R "build/The Ai Thing.app" /Applications/
+open "/Applications/The Ai Thing.app"
+```
+
+A keyboard icon appears in the menu bar. Allow these when macOS asks:
+
+| Permission | Needed for |
+|---|---|
+| Accessibility | Pressing buttons in your AI apps. Required |
+| Local Network | The USB connection. Required |
+| Bluetooth | Working without the USB cable |
+| Automation (Terminal) | Claude Code in Terminal |
+| Location | Local weather in the background. Optional |
+
+Then turn on **Dictation** in System Settings > Keyboard, so Audio works.
+
+### 5. Check that it works
+
+Click the menu bar icon. It should say **Connected over USB**. Open an AI app, press Audio and say something.
+
+To use Bluetooth, plug the Car Thing into a charger instead of the Mac. It restarts and connects by itself within a minute or two. There is no pairing step in System Settings. USB is used whenever both are available.
+
+### If something goes wrong
+
+| Problem | Try |
+|---|---|
+| "Your Mac does not see the Car Thing over USB" | Use another cable or port, plug straight into the Mac, and wait a minute for it to start |
+| "This does not look like a Car Thing running Nocturne 4.1" | Install or update Nocturne first (step 1) |
+| The keys show, but the Mac app says "Looking for your Car Thing" | Allow Local Network and Bluetooth in System Settings > Privacy & Security, then run `scripts/install-device` again |
+| Yes, No and Stop do nothing | Switch The Ai Thing off and on under Privacy & Security > Accessibility |
+| Audio does not start | Turn on Dictation, and click once in the AI app's message box |
+| The screen is frozen | Unplug the Car Thing and plug it back in |
+
+`scripts/device-mode status` shows what the Car Thing is doing. The Mac app's log is `~/Library/Logs/The Ai Thing.log`.
+
+### Update
+
+Connect the Car Thing over USB, quit The Ai Thing from its menu, then:
+
+```bash
+git pull
+scripts/build
+scripts/install-device
+rm -rf "/Applications/The Ai Thing.app"
+cp -R "build/The Ai Thing.app" /Applications/
+open "/Applications/The Ai Thing.app"
+```
+
+### Go back or remove
+
+- **Nocturne for now:** hold M, the fifth button on top, for 2 seconds. `scripts/device-mode keys` brings The Ai Thing back.
+- **Remove it:** run `scripts/uninstall-device` over USB, then move the Mac app to the Trash. Nocturne stays.
 
 ## Controls
 
@@ -46,8 +135,6 @@ After that, use USB or power the Car Thing from any charger and it connects over
 | Back (hold 1 second) | Auto: follow the front app |
 | M (tap) | Change screen brightness |
 | M (hold 2 seconds) | Go back to Nocturne |
-
-`scripts/device-mode keys` returns to The Ai Thing. `scripts/uninstall-device` removes it.
 
 ## What each key does
 
