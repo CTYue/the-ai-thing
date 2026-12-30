@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=800">
+<title>The Ai Thing</title>
+<style>
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent;user-select:none;outline:none!important}
+html,body{width:800px;height:480px;overflow:hidden;background:linear-gradient(rgba(0,0,0,.2),rgba(0,0,0,.42) 48%,rgba(0,0,0,.3)),var(--w,url(/wallpaper)) center/cover #000;color:#fff;font-family:Inter,"Helvetica Neue",sans-serif}
+/* Round keys sit under the four physical preset buttons on the top edge. */
+#keys{display:grid;grid-template-columns:repeat(4,1fr);padding:0 8px}
+button{border:0;background:none;color:#fff;font:inherit;height:262px;padding:28px 0 0;display:block}
+button>span{display:block;position:relative}
+.disc{display:grid;place-items:center;width:152px;height:152px;margin:0 auto;border-radius:50%;background:var(--c);
+  transition:transform .18s cubic-bezier(.2,.8,.2,1),filter .18s}
+button.down .disc{transform:scale(.93);filter:brightness(1.25)}
+button svg{display:block;width:68px;height:68px;fill:none;stroke:#fff;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+button svg .solid{fill:#fff;stroke:none}
+button b{display:block;margin-top:18px;font-size:24px;font-weight:500;letter-spacing:-.3px;text-align:center;text-shadow:0 1px 6px rgba(0,0,0,.55)}
+#audio{--c:#0a84ff}#yes{--c:#30d158}#no{--c:#ff453a}#stop{--c:#636366}
+/* Listening: the microphone becomes a waveform that follows your voice and rests as dots. */
+#lamp{display:none;gap:8px;align-items:center;height:84px;text-decoration:none}
+#lamp i{width:9px;height:84px;border-radius:5px;background:#0a84ff;transform:scaleY(calc(.11 + var(--v,0)*var(--k)));transition:transform .1s linear}
+#audio.on .disc{background:#fff}
+#audio.on svg{display:none}
+#audio.on #lamp{display:flex}
+body.off button{opacity:.35}
+/* What the AI app is doing. These apps report no percentage, so working only moves. */
+#bar{position:relative;height:8px;margin:14px 32px 0;border-radius:4px;overflow:hidden;background:rgba(0,0,0,.42)}
+#bar i{position:absolute;inset:0;border-radius:4px;opacity:0}
+#bar.working i{opacity:1;width:32%;background:#fff;animation:run 1.4s ease-in-out infinite alternate}
+#bar.needs i{opacity:1;background:#ffd60a;animation:ask .8s ease-in-out infinite alternate}
+#bar.done i{opacity:1;background:#30d158;animation:fill .35s ease-out}
+@keyframes run{from{transform:translateX(0)}to{transform:translateX(212.5%)}}
+@keyframes ask{from{opacity:.3}to{opacity:1}}
+@keyframes fill{from{transform:translateX(-70%)}to{transform:none}}
+footer{position:absolute;left:16px;right:16px;bottom:16px;height:150px;padding:0 30px 0 26px;border-radius:38px;background:rgba(22,22,26,.66);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);
+  display:flex;align-items:center;justify-content:space-between;gap:24px}
+#who{display:flex;align-items:center;gap:22px}
+#face{width:98px;height:98px;object-fit:cover}
+#face:not(.round){clip-path:inset(9.5% round 20%);margin:0 -8px}   /* trims the space around Mac app icons */
+#face.round{border-radius:50%}
+#face[hidden]{display:none}
+#app{font-size:34px;font-weight:600;letter-spacing:-.8px;white-space:nowrap}
+#app small{display:block;font-size:20px;font-weight:400;letter-spacing:-.2px;color:#c7c7cc;margin-top:5px}
+#say{font-size:22px;line-height:1.3;letter-spacing:-.2px;text-align:right;color:#d1d1d6;max-width:320px;
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+/* Previous, play and next: the same keys as a normal keyboard. */
+#who{flex:1;min-width:0}
+#app{flex:1;min-width:0}
+#name{display:block;overflow:hidden;text-overflow:ellipsis}
+#app small.msg{color:#fff;font-weight:500;white-space:normal;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#app small.msg.bad{color:#ffc05c}
+#say{flex:none;font-size:30px;font-weight:500;color:#fff}
+#say span{display:none}
+#tunes{flex:none;display:flex;gap:10px}
+#tunes button{width:78px;height:78px;padding:0;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.2);box-shadow:inset 0 0 0 1px rgba(255,255,255,.35);transition:transform .15s}
+#tunes button.down{transform:scale(1.08);background:rgba(255,255,255,.4)}
+#tunes svg{width:36px;height:36px}
+#tunes .solid{fill:#fff}
+footer{padding-right:24px}
+/* What is playing: its cover and title fill the panel, and the bar follows it. Yellow is volume. */
+#bar b{position:absolute;inset:0 auto 0 0;border-radius:6px;background:#fff;width:0}
+#bar.needs b,#bar.done b{opacity:0}
+.song #bar.working i,.volume #bar.working i{background:#1f9bff;box-shadow:0 0 0 2px rgba(255,255,255,.9)}
+.volume #bar b{background:#ffd84d;opacity:1}
+.volume #bar i{opacity:0!important}
+#time{position:relative;height:0;margin:0 32px;top:5px;display:flex;justify-content:space-between;align-items:flex-start;font-size:17px;font-weight:500;font-variant-numeric:tabular-nums}
+#time span{padding:2px 10px;border-radius:12px;background:rgba(14,22,34,.62);color:#fff}
+#time span:empty{display:none}
+#cover{display:none;flex:none;position:relative;width:98px;height:98px}
+#cover svg{width:100%;height:100%;padding:26px;border-radius:22px;background:linear-gradient(140deg,#ff8a5c,#d6336c 55%,#5f3dc4)}
+#art{position:absolute;inset:0;width:100%;height:100%;border-radius:22px;object-fit:cover}
+#badge{position:absolute;right:-9px;bottom:-9px;width:46px;height:46px;border-radius:50%;border:3px solid #fff;object-fit:cover}
+#art[hidden],#badge[hidden]{display:none}
+.song #cover{display:block}
+.song #face,.song #say{display:none}
+.song #name{font-size:25px;line-height:1.18;letter-spacing:-.4px;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.song #how{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Swipe: the song on one side, all AI apps on the other. The dial follows the side you see. */
+html{touch-action:none}
+#mid{position:absolute;left:50%;top:0;transform:translateX(-50%);height:26px;display:flex;align-items:center;gap:9px}
+#mid i{width:11px;height:11px;border-radius:6px;background:rgba(255,255,255,.6);box-shadow:0 1px 4px rgba(0,0,0,.5)}
+#mid i.on{width:28px;background:#fff}
+#note{padding:2px 14px;border-radius:13px;background:rgba(14,22,34,.82);color:#fff;font-size:19px;font-weight:600;white-space:nowrap}
+#note.bad{color:#ffc05c}
+#note:empty,.told #mid i{display:none}
+#apps{display:none;flex:1;min-width:0;justify-content:space-around;align-items:center}
+#apps button{flex:1 1 0;min-width:0;max-width:134px;height:116px;padding:0;border:0;background:none;color:#fff;font:inherit;font-size:18px;font-weight:500;border-radius:32px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+#apps button.now{background:rgba(255,255,255,.1)}
+#apps button.on{background:rgba(255,255,255,.26);box-shadow:inset 0 0 0 2px rgba(255,255,255,.85)}
+#apps button.ask{background:rgba(255,214,10,.3);box-shadow:inset 0 0 0 2px #ffd60a}
+#apps img,#apps svg{width:74px;height:74px;object-fit:cover;clip-path:inset(9.5% round 20%)}
+#apps svg{clip-path:none;fill:none;stroke:#fff;stroke-width:1.5;stroke-linejoin:round}
+#apps img.p{width:68px;height:68px;margin:3px;border-radius:50%;clip-path:none}
+#apps span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[data-look=glass] #apps{text-shadow:0 1px 5px rgba(0,0,0,.5)}
+.ai #apps{display:flex}
+.ai #who,.ai #say,.ai #tunes{display:none}
+.ai footer{padding:0 18px!important}
+.ai #bar b{opacity:0}
+[data-look=light] #apps button{color:#1c1c1e}
+[data-look=light] #apps svg{stroke:#1c1c1e}
+[data-look=light] #apps button.now{background:rgba(120,120,140,.1)}
+[data-look=light] #apps button.on{background:rgba(120,120,140,.22);box-shadow:inset 0 0 0 2px #1c1c1e}
+[data-look=light] #apps button.ask{background:rgba(255,149,0,.25);box-shadow:inset 0 0 0 2px #ff9500}
+[data-look=lock] .ai #say{display:flex}
+[data-look=light] #bar b{background:#1c1c1e}
+[data-look=light] .volume #bar b{background:#ff9500}
+#sky{position:fixed;inset:0;z-index:-1}
+body{isolation:isolate}   /* keeps the blurred cover above the wallpaper */
+#say em{font-style:normal}
+
+/* Glass: clear, thick panes in the style of Liquid Glass. The rim bends the moving sky behind it. */
+[data-look=glass] body{background:linear-gradient(rgba(10,14,30,.06),rgba(10,14,30,.2)),var(--w,url(/wallpaper)) center/cover #000}
+[data-look=glass] #keys{gap:16px;padding:20px 20px 0}
+[data-look=glass] #keys button{height:220px;padding:0}
+[data-look=glass] #keys .disc{width:178px;height:214px;border-radius:52px;padding-bottom:42px;--lens:url(#lens-key)}
+[data-look=glass] footer{height:140px;border-radius:52px;--lens:url(#lens-panel);--c:rgba(24,30,48,.3)}
+[data-look=glass] #keys .disc,[data-look=glass] footer{position:absolute;isolation:isolate;
+  background:radial-gradient(120% 70% at 50% -12%,rgba(255,255,255,.34),rgba(255,255,255,0) 70%),var(--c);
+  -webkit-backdrop-filter:var(--soft,) var(--lens) saturate(1.5);backdrop-filter:var(--soft,) var(--lens) saturate(1.5);
+  box-shadow:inset 0 0 14px rgba(255,255,255,.2),inset 0 -10px 20px rgba(255,255,255,.1),0 10px 26px rgba(0,0,0,.24)}
+[data-look=glass] #keys .disc{position:relative}
+/* The bright glint along the rim: strongest top left and bottom right. */
+[data-look=glass] #keys .disc::after,[data-look=glass] footer::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:2px;pointer-events:none;
+  background:linear-gradient(135deg,rgba(255,255,255,.98),rgba(255,255,255,.28) 26%,rgba(255,255,255,.1) 52%,rgba(255,255,255,.3) 76%,rgba(255,255,255,.88));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+[data-look=glass] button.down .disc{transform:scale(1.05);filter:brightness(1.18)}
+[data-look=glass] #keys b{position:absolute;left:0;right:0;bottom:28px;margin:0;font-size:25px;font-weight:600;text-shadow:0 1px 5px rgba(0,0,0,.4)}
+[data-look=glass] #keys svg{width:74px;height:74px;filter:drop-shadow(0 1px 4px rgba(0,0,0,.3))}
+[data-look=glass] #audio{--c:rgba(10,122,255,.5)}
+[data-look=glass] #yes{--c:rgba(20,166,62,.8)}
+[data-look=glass] #no{--c:rgba(232,36,32,.8)}
+[data-look=glass] #stop{--c:rgba(12,14,20,.66)}
+[data-look=glass] #audio.on{--c:rgba(255,255,255,.8)}
+[data-look=glass] #audio.on .disc{background:var(--c)}
+[data-look=glass] #audio.on b{color:#0a5fc0;text-shadow:none}
+[data-look=glass] #bar{height:12px;border-radius:6px;margin-top:30px;background:rgba(24,30,48,.3);box-shadow:inset 0 1px 2px rgba(0,0,0,.25),inset 0 0 0 1px rgba(255,255,255,.25)}
+[data-look=glass] #bar i{border-radius:6px}
+[data-look=glass] #app,[data-look=glass] #say{text-shadow:0 1px 6px rgba(0,0,0,.4)}
+[data-look=glass] #app small{color:#eef0f5}
+
+/* Light: white cards with the moving sky around and faintly behind them. */
+[data-look=light] body{color:#1c1c1e;background:linear-gradient(rgba(242,242,247,.16),rgba(242,242,247,.26)),var(--w,url(/wallpaper)) center/cover #f2f2f7}
+[data-look=light] #keys{gap:22px;padding:22px 22px 0}
+[data-look=light] #keys button{height:216px;padding:0;color:#1c1c1e}
+[data-look=light] #keys button>span{height:208px;padding-top:22px;border-radius:36px;background:rgba(255,255,255,.86);box-shadow:0 4px 16px rgba(20,30,60,.16)}
+[data-look=light] #keys .disc{width:116px;height:116px}
+[data-look=light] #keys svg{width:56px;height:56px}
+[data-look=light] #keys b{margin-top:14px;font-weight:600;text-shadow:none}
+[data-look=light] #stop{--c:#8e8e93}
+[data-look=light] #audio.on>span{background:#0a84ff}
+[data-look=light] #audio.on b{color:#fff}
+[data-look=light] body #bar{margin-top:31px;background:rgba(255,255,255,.5)}
+[data-look=light] body #bar.working i{background:#0a6fe0}
+[data-look=light] body #bar.needs i{background:#ff9500}
+[data-look=light] footer{height:140px;background:rgba(255,255,255,.88);box-shadow:0 4px 16px rgba(20,30,60,.16)}
+[data-look=light] #app small{color:#4a4a50}
+[data-look=light] #say{color:#1c1c1e}
+[data-look=light] #tunes button{background:rgba(120,120,140,.16)}
+[data-look=light] #tunes .solid{fill:#1c1c1e}
+[data-look=light] #app small.msg{color:#1c1c1e}
+[data-look=light] #app small.msg.bad{color:#b93a08}
+[data-look=light] #face:not(.round){clip-path:inset(10.5% round 19%)}
+
+/* Lock screen: slim keys on top; the weather and your assistant get the space. */
+[data-look=lock] #keys{gap:14px;padding:18px 16px 0}
+[data-look=lock] #keys button{height:112px;padding:0}
+[data-look=lock] #keys button>span{height:108px;border-radius:54px;background:var(--c);display:flex;align-items:center;justify-content:center;gap:12px}
+[data-look=lock] #keys .disc{width:46px;height:auto;margin:0;background:none}
+[data-look=lock] #keys svg{width:46px;height:46px}
+[data-look=lock] #keys b{margin:0;font-size:27px;font-weight:600;text-shadow:none}
+[data-look=lock] #audio.on>span{background:#fff}
+[data-look=lock] #audio.on b{color:#0a5fc0;font-size:22px}
+[data-look=lock] #audio.on .disc{background:none}
+[data-look=lock] #lamp{height:46px;gap:4px}
+[data-look=lock] #lamp i{width:5px;height:46px}
+[data-look=lock] footer{background:none;box-shadow:none;height:310px;left:30px;right:30px;padding:0;align-items:flex-end}
+[data-look=lock] #who{gap:24px}
+[data-look=lock] #face{width:124px;height:124px}
+[data-look=lock] #app{font-size:46px;letter-spacing:-1.4px;text-shadow:0 1px 10px rgba(0,0,0,.5)}
+[data-look=lock] #app small{font-size:21px;color:#e5e5ea}
+[data-look=lock] #say{position:absolute;right:0;top:6px;max-width:640px;font-size:30px;text-shadow:0 1px 10px rgba(0,0,0,.5)}
+[data-look=lock] #say span{display:block}
+[data-look=lock] #time{margin-right:250px}
+[data-look=lock] #t1{display:none}
+[data-look=lock] #say{display:flex;flex-direction:column;align-items:flex-end;font-size:28px}
+[data-look=lock] #say em{font-size:104px;font-weight:500;letter-spacing:-5px;line-height:1.05}
+</style>
+<body class="off">
+<canvas id="sky"></canvas>
+<div id="keys">
+<button id="audio"><span><span class="disc"><svg viewBox="0 0 24 24"><rect class="solid" x="8.6" y="2.2" width="6.8" height="12.2" rx="3.4"/><path stroke-width="1.8" d="M5.4 11.2a6.6 6.6 0 0 0 13.2 0M12 17.8v3.4M8.8 21.2h6.4"/></svg><u id=lamp><i style="--k:.4"></i><i style="--k:.7"></i><i style="--k:.89"></i><i style="--k:.6"></i><i style="--k:.35"></i></u></span><b id=talk>Audio</b></span></button>
+<button id="yes"><span><span class="disc"><svg viewBox="0 0 24 24"><path d="M4.6 12.8l5 5L19.4 6.6"/></svg></span><b>Yes</b></span></button>
+<button id="no"><span><span class="disc"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></span><b>No</b></span></button>
+<button id="stop"><span><span class="disc"><svg viewBox="0 0 24 24"><rect class="solid" x="5.4" y="5.4" width="13.2" height="13.2" rx="2.6"/></svg></span><b>Stop</b></span></button>
+</div>
+<div id="bar"><b></b><i></i></div>
+<div id="time"><span id="t0"></span><span id="t1"></span><div id="mid"><i></i><i></i><b id="note" role="status"></b></div></div>
+<footer id="footer"><div id="apps"></div><div id="who"><div id="cover"><svg viewBox="0 0 24 24"><path fill="#fff" d="M9 4.6l11-2.3v13.2a3.2 3.2 0 1 1-2-3V6.7L11 8.2v9.6a3.2 3.2 0 1 1-2-3z"/></svg><img id="art" alt="" hidden><img id="badge" alt="" hidden></div><img id="face" alt="" hidden><div id="app"><span id="name">No Mac</span><small id="how" role="status">Open The Ai Thing on your Mac</small></div></div><div id="say"></div><div id="tunes"><button id="m_prev" aria-label="Previous"><svg viewBox="0 0 24 24"><path class="solid" d="M12 5.2v13.6L3 12zM21 5.2v13.6L12 12z"/></svg></button><button id="m_play" aria-label="Play or pause"><svg viewBox="0 0 24 24"><path class="solid" id="glyph" d=""/></svg></button><button id="m_next" aria-label="Next"><svg viewBox="0 0 24 24"><path class="solid" d="M12 5.2v13.6L21 12zM3 5.2v13.6L12 12z"/></svg></button></div></footer>
+
+<script src="sky.js"></script>
+<script src="glass.js"></script>
+<script>
+const $ = id => document.getElementById(id), keys = ["audio", "yes", "no", "stop"];
+const presses = [...keys, "audio_end", "send"];
+function setLook(v) { document.documentElement.dataset.look = v; localStorage.setItem("look", v); landing(); }
+// Rain splashes on the top edge of the bottom panel.
+function landing() { Sky.land(document.documentElement.dataset.look === "lock" ? 480 : $("footer").getBoundingClientRect().top); }
+setLook(localStorage.getItem("look") || "glass");
+Sky.attach($("sky"));
+makeLenses();
+const glyphs = { playing: "M6 4.500h4.200v15H6zM13.800 4.500H18v15h-4.200z", paused: "M7 4.200v15.600L20 12z",
+  other: "M3 5.500v13L12.500 12zM14.500 5.500h2.600v13h-2.600zM19 5.500h2.600v13H19z" };   // like the play/pause key when we cannot tell
+function showSong(st) { $("glyph").setAttribute("d", glyphs[st] || glyphs.other); }
+showSong();
+async function music(what) {
+  if (!linked) return say("Not connected to your Mac", true);
+  try {
+    const r = await (await fetch("/do/music_" + what, { method: "POST" })).json();
+    if (!r.ok) say(r.msg || "Not connected to your Mac", true); else musicIds.add(r.id);
+  } catch (e) { console.error(e); say("The Ai Thing is restarting", true); }
+}
+const musicIds = new Set();
+let linked = false, waiting = 0, timer, last = {}, busy = "", busyApp = "", doneTimer;
+let sky = "", scene = "";
+function showWeather(m) {
+  if (m.scene && m.scene !== scene) {
+    const url = "/wallpaper?scene=" + (scene = m.scene), pic = new Image();
+    pic.onload = () => document.documentElement.style.setProperty("--w", `url(${url})`);
+    pic.src = url;
+    // Your own photo stays as it is, without weather over it.
+    fetch(url, { method: "HEAD" }).then(r => Sky.set(r.headers.get("X-Own-Photo") ? "" : m.scene)).catch(e => console.error(e));
+  }
+  const t = /^(\S+°) (.*)$/.exec(sky = m.sky || sky);
+  if (t) { const e = document.createElement("em"), w = document.createElement("span"); e.textContent = t[1]; w.textContent = t[2]; $("say").replaceChildren(e, w); }
+}
+let status = $("how").textContent, message = "", bad = false, who = "No Mac";
+let media = null, mediaAt = 0, vol = -1, volUntil = 0;
+let page = localStorage.getItem("page") === "ai" ? "ai" : "song", before = "";
+const mmss = ms => { const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s % 60).padStart(2, "0"); };
+const put = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
+// The song has the panel, except when your assistant needs an answer or you are choosing an app.
+function draw() {
+  const now = Date.now(), ai = page === "ai", song = linked && media && !ai, turning = linked && !ai && vol >= 0 && now < volUntil;
+  const pos = media && media.len ? Math.min(media.len, media.pos + (media.on ? now - mediaAt : 0)) : 0;
+  document.body.classList.toggle("song", !!song);
+  document.body.classList.toggle("volume", turning);
+  document.body.classList.toggle("ai", ai);
+  document.body.classList.toggle("told", ai && !!message);
+  put("note", ai ? message : "");
+  $("note").className = bad ? "bad" : "";
+  $("mid").children[0].className = ai ? "" : "on";
+  $("mid").children[1].className = ai ? "on" : "";
+  put("name", song ? media.title : who);
+  put("how", message || (song ? busy === "working" ? who + " is working" : media.artist : status));
+  $("how").className = message ? bad ? "msg bad" : "msg" : "";
+  $("bar").firstChild.style.width = turning ? vol + "%" : linked && media && media.len ? 100 * pos / media.len + "%" : 0;
+  const times = linked && media && media.len && !ai && busy !== "needs";
+  put("t0", turning ? "Volume " + vol : times ? mmss(pos) : "");
+  put("t1", !turning && times ? mmss(media.len) : "");
+}
+setInterval(() => { if ((media && page === "song") || volUntil) { if (Date.now() > volUntil) volUntil = 0; draw(); } }, 300);
+function showMedia(m) {
+  media = m || null; mediaAt = Date.now() - (media && media.age || 0);
+  const url = media && media.art ? "/art/" + media.art : "", a = $("art");
+  a.hidden = !url;
+  if (url && a.dataset.k !== url) { a.dataset.k = url; a.src = url; }
+}
+function turn(up) {
+  volUntil = Date.now() + 1600;
+  if (vol >= 0) vol = Math.min(100, Math.max(0, vol + (up ? 4 : -4)));   // shown at once; the Mac then sends the real level
+  draw(); music(up ? "up" : "down");
+}
+function show(to, dir = to === "ai" ? 1 : -1) {
+  before = "";
+  if (to === page) return;
+  localStorage.setItem("page", page = to);
+  volUntil = 0; draw();
+  for (const e of $("footer").children) e.animate([{ transform: `translateX(${dir * 90}px)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 220, easing: "ease-out" });
+}
+$("face").onclick = $("cover").onclick = () => show("ai");
+// The row shows what your Mac confirms, so the marked app is always the one the buttons control.
+let rowKey = "", asked = false;
+const asking = (m, id) => (m.asks || []).includes(id) || (m.busy === "needs" && id === m.target);
+function showApps(m) {
+  const apps = [{ id: "auto", name: "Auto" }, ...(linked && m.apps || [])], key = JSON.stringify([apps, m.pick, m.target, m.busy, m.asks]);
+  if (key === rowKey) return;
+  rowKey = key;
+  $("apps").replaceChildren(...apps.map(a => {
+    const b = document.createElement("button"), s = document.createElement("span"), ask = asking(m, a.id);
+    if (a.icon) { const i = new Image(); i.src = "/icon/" + a.icon; i.alt = ""; i.draggable = false; if (a.person) i.className = "p"; b.append(i); }
+    else b.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 5.500h14v9.500H5zM3 18h18"/></svg>';
+    s.textContent = ask ? "Answer me" : a.name;
+    b.className = ask ? "ask" : a.id === (m.pick || "auto") ? "on" : a.id === m.target ? "now" : "";
+    b.dataset.app = a.id;
+    b.append(s);
+    return b;
+  }));
+}
+$("apps").onclick = async e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  try { if (!(await (await fetch("/pick/" + b.dataset.app, { method: "POST" })).json()).ok) say("Not connected to your Mac", true); }
+  catch (x) { console.error(x); say("The Ai Thing is restarting", true); }
+};
+// A touched button must not stay selected: the browser would outline it at the next physical press.
+addEventListener("mousedown", e => e.preventDefault(), true);
+// Swipe anywhere except on Audio, which listens as soon as it is touched.
+let from = null, swiped = false;
+addEventListener("pointerdown", e => { swiped = false; from = e.target.closest && e.target.closest("#audio") ? null : [e.clientX, e.clientY]; }, true);
+addEventListener("pointermove", e => {
+  if (!from) return;
+  const dx = e.clientX - from[0], dy = e.clientY - from[1];
+  if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy)) return;
+  from = null; swiped = true;
+  document.querySelectorAll("button.down").forEach(b => b.classList.remove("down"));
+  show(page === "ai" ? "song" : "ai", dx < 0 ? 1 : -1);
+}, true);
+addEventListener("pointerup", () => from = null, true);
+addEventListener("click", e => { if (swiped) { swiped = false; e.stopPropagation(); e.preventDefault(); } }, true);
+function say(text, isBad, hold = 4000) {
+  message = text; bad = !!isBad; draw();
+  clearTimeout(timer);
+  if (hold) timer = setTimeout(() => say("", false, 0), hold);
+}
+// Audio starts on the way down so no words are lost. A quick tap leaves it on;
+// letting go after a hold turns it off.
+let talking = 0;
+function talk() {
+  if (talking) return;
+  if ($("audio").classList.contains("on")) return act("audio_end");   // listening: a tap can only stop it
+  talking = Date.now(); act("audio");
+}
+function release() {
+  const held = talking && Date.now() - talking;
+  talking = 0;
+  if (held > 500) act("audio_end");
+}
+// Dial: a quick press sends, holding it talks until you let go.
+let dial = 0, dialTalking = false;
+function dialDown() {
+  dial = setTimeout(() => {
+    dial = 0; dialTalking = true;
+    if (!$("audio").classList.contains("on")) act("audio");   // already on: just end it on release
+  }, 250);
+}
+function dialUp() {
+  if (dial) { clearTimeout(dial); dial = 0; act("send"); }
+  else if (dialTalking) { dialTalking = false; act("audio_end"); }
+}
+async function act(what) {
+  const now = Date.now(), press = presses.includes(what);
+  if (press) {
+    if (now - (last[what] || 0) < 300) return;   // one touch, one press
+    last[what] = now;
+    if (!linked) return say("Not connected to your Mac", true);
+    say("…", false, 0);
+  }
+  try {
+    const r = await (await fetch("/do/" + what, { method: "POST" })).json();
+    if (press && r.ok) {
+      waiting = r.id;
+      setTimeout(() => { if (waiting === r.id) { waiting = 0; say("Your Mac did not answer", true); } }, 10000);
+    } else if (!r.ok) say(r.msg || "Not connected to your Mac", true);
+    else if (r.msg) say(r.msg);
+  } catch (e) { console.error(e); say("The Ai Thing is restarting", true); }
+}
+for (const k of keys) {
+  const b = $(k), up = () => b.classList.remove("down");
+  b.onpointerdown = () => { b.classList.add("down"); if (k === "audio") talk(); };
+  b.onpointerup = b.onpointerleave = b.onpointercancel = () => { up(); if (k === "audio") release(); };
+  if (k !== "audio") b.onclick = () => act(k);
+}
+for (const k of ["m_prev", "m_play", "m_next"]) {
+  const b = $(k), up = () => b.classList.remove("down");
+  b.onpointerdown = () => b.classList.add("down");
+  b.onpointerup = b.onpointerleave = b.onpointercancel = up;
+  b.onclick = () => music(k.slice(2));
+}
+let hold, back;   // Back: a press switches side like a swipe, a hold follows the front app again
+addEventListener("keydown", e => {
+  if (e.repeat) return;
+  const k = keys["1234".indexOf(e.key)];
+  if (e.key.length === 1 && k) { $(k).classList.add("down"); k === "audio" ? talk() : act(k); }
+  else if (e.key === "Enter") dialDown();
+  else if (e.key === "Escape") back = setTimeout(() => { back = 0; act("auto"); show("ai"); }, 800);
+  else if (e.key.toLowerCase() === "m") hold = setTimeout(() => { hold = 0; say("Opening Nocturne…", false, 0); act("nocturne"); }, 2000);
+  else return;
+  e.preventDefault();
+});
+addEventListener("keyup", e => {
+  const k = e.key.length === 1 && keys["1234".indexOf(e.key)];
+  if (k) { $(k).classList.remove("down"); if (k === "audio") release(); }
+  if (e.key === "Enter") dialUp();
+  if (e.key === "Escape" && back) { clearTimeout(back); back = 0; show(page === "ai" ? "song" : "ai"); }
+  if (e.key.toLowerCase() === "m" && hold) { clearTimeout(hold); hold = 0; act("brightness"); }
+});
+let spun = 0;
+addEventListener("wheel", e => {
+  e.preventDefault();
+  const d = e.deltaX || e.deltaY, now = Date.now();
+  if (!d || now - spun < (page === "ai" ? 160 : 60)) return;
+  spun = now;
+  if (page === "ai") act(d > 0 ? "next" : "prev"); else turn(d > 0);
+}, { passive: false });
+function showBusy(now, app) {
+  if (now === busy && app === busyApp) return;
+  const finished = busy === "working" && !now && app === busyApp && linked;
+  busy = now; busyApp = app;
+  clearTimeout(doneTimer);
+  $("bar").className = finished ? "done" : now;
+  if (finished) doneTimer = setTimeout(() => $("bar").className = "", 6000);
+}
+const src = new EventSource("/events");
+src.onmessage = e => {
+  const m = JSON.parse(e.data);
+  if (m.t === "level") { $("audio").style.setProperty("--v", $("audio").classList.contains("on") ? m.v : 0); return; }
+  if (m.t === "result") {
+    if (musicIds.delete(m.id)) { if (!m.ok) say(m.msg, true); return; }
+    if (m.id === waiting) { waiting = 0; say(m.msg, !m.ok); }
+    return;
+  }
+  linked = !!m.link;
+  document.body.classList.toggle("off", !linked);
+  who = linked ? m.name || "Ready" : "No Mac";
+  if (m.vol >= 0 && Date.now() - spun > 300) vol = m.vol;   // while you turn, the dial leads
+  showMedia(m.media);
+  showApps(m);
+  // A question brings the AI side up by itself, and the song returns once it is answered.
+  const asks = linked && (m.busy === "needs" || (m.asks || []).length > 0), fresh = asks && !asked;
+  asked = asks;
+  if (fresh && page === "song") { show("ai"); before = "song"; }
+  else if (!asks && before) show(before);
+  const on = !!(linked && m.listening);
+  $("audio").classList.toggle("on", on);
+  $("talk").textContent = on ? "Listening" : "Audio";
+  if (!on) $("audio").style.setProperty("--v", 0);
+  if (m.look) setLook(m.look);
+  showWeather(m);
+  showSong(linked && m.music);
+  showBusy(linked ? (asks ? "needs" : m.busy || "") : "", m.app || m.name);
+  const face = $("face");
+  face.hidden = !(linked && m.icon);
+  face.classList.toggle("round", !!m.person);
+  if (!face.hidden && face.dataset.k !== m.icon) { face.dataset.k = m.icon; $("badge").src = face.src = "/icon/" + m.icon; }
+  $("badge").hidden = face.hidden;
+  status = linked ? m.busy === "needs" ? "Needs your answer" : (m.app ? m.app + ", " : "") + (m.link === "usb" ? "USB" : "Bluetooth") + ({ working: ", working" }[m.busy] || (m.auto ? ", follows front app" : ", locked"))
+    : "Open The Ai Thing on your Mac";
+  draw();
+};
+let opened = false;
+src.onopen = () => { if (opened) location.reload(); opened = true; };   // pick up a new page or wallpaper
+src.onerror = () => { linked = false; document.body.classList.add("off"); draw(); };
+</script>

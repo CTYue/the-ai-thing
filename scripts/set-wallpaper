@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# scripts/set-wallpaper photo.jpg    use your own picture (JPEG, PNG or HEIC)
+# scripts/set-wallpaper default      go back to the built-in one
+. "$(dirname "$0")/common.sh"
+[ $# = 1 ] || { echo "usage: scripts/set-wallpaper <photo|default>" >&2; exit 2; }
+if [ "$1" = default ]; then
+  DEVICE=$(find_device)
+  on_device "rm -f $REMOTE/wallpaper.jpg; systemctl restart ai-keys"
+  echo "Built-in wallpaper restored."
+  exit
+fi
+[ -f "$1" ] || { echo "No such file: $1" >&2; exit 1; }
+DEVICE=$(find_device)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+sips -s format jpeg "$1" --out "$tmp/a.jpg" >/dev/null
+read -r w h < <(sips -g pixelWidth -g pixelHeight "$tmp/a.jpg" | awk '/pixel/{printf "%s ", $2} END{print ""}')
+# Fill 800x480, then trim the overflow evenly.
+if [ $((w * 480)) -gt $((h * 800)) ]; then sips --resampleHeight 480 "$tmp/a.jpg" >/dev/null; else sips --resampleWidth 800 "$tmp/a.jpg" >/dev/null; fi
+sips -c 480 800 -s formatOptions 85 "$tmp/a.jpg" >/dev/null
+on_device "cat > $REMOTE/wallpaper.new && mv $REMOTE/wallpaper.new $REMOTE/wallpaper.jpg && systemctl restart ai-keys" < "$tmp/a.jpg"
+echo "Wallpaper set."

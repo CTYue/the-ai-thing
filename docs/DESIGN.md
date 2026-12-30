@@ -1,0 +1,108 @@
+# How The Ai Thing is designed and built
+
+The [README](../README.md) covers setup and daily use. This file explains why the screen looks and behaves as it does, how the parts work, and what is still unproven. Last updated 2026-12-29.
+
+## Names
+
+The project is called The Ai Thing. It began as AI Keys, and internal names keep that: the bundle id `local.aikeys.mac`, the device program `aikeysd`, and the folders `~/.config/ai-keys` and `/opt/nocturne/ai-keys`. Changing them would lose pairing, settings and macOS permissions.
+
+## Working agreement
+
+New visual ideas are shown as an HTML page first, discussed, and built only after one is picked. The mock-ups are in `build/designs/`, which git ignores, so this file records the decisions.
+
+## Screen
+
+800 x 480 pixels. From top to bottom: four keys lined up under the four physical buttons, one bar, and one panel.
+
+| Decision | Reason |
+|---|---|
+| Glass look by default, three others in the menu | Earlier flat tiles and keycaps were rejected. The chosen style follows Apple's Liquid Glass |
+| Yes green, No red, Audio blue, Stop graphite | Yellow made Stop look like a warning. Graphite keeps Yes and No the strongest |
+| Audio shows a waveform that rests in pauses | It should reflect real talking, not blink all the time |
+| Moving weather behind the glass, with a forest for sun, night and fog | The wallpaper should match the weather outside |
+| The bar shows the song, the volume or the AI's state | One place to look. White is the song, yellow is volume or a question, blue over the song is AI at work |
+| The panel has two sides, the song and the AI apps | Both are needed while music plays. One long mixed panel had no room for titles |
+| The dial controls the side you see | Volume alone left no way to reach the AI apps |
+| The app row marks only what the Mac confirms | The marked app must always be the one that receives Yes |
+| No browser focus outline | It drew a yellow rectangle around touched keys. Touched buttons are never focused |
+
+A question from the AI opens the AI side by itself. When it is answered, the song returns if it was showing before.
+
+## Controls
+
+| Input | Page event | Result |
+|---|---|---|
+| Top buttons 1 to 4 | keys `1` to `4` | Audio, Yes, No, Stop |
+| Dial press, hold | `Enter` | Under 250 ms sends, longer talks until released |
+| Dial turn | `wheel` | Volume in 4% steps, or the next AI app |
+| Back press, hold | `Escape` | Switches side, or after 800 ms sets Auto |
+| Fifth top button | `m` | Brightness, or after 2 seconds Nocturne |
+| Swipe | pointer events, 60 px | Switches side. Not from Audio, which acts on touch down |
+
+Yes, No and Stop act on release, so a swipe can start on them without pressing them.
+
+## Parts
+
+```
+Mac app (Swift)  <-- USB or Bluetooth, encrypted -->  aikeysd (Go)  <-- HTTP on the device -->  page (HTML)
+```
+
+| File | Job |
+|---|---|
+| `device/main.go`, `hub.go` | Serves the page, keeps the latest state, pictures and links |
+| `device/usb.go`, `ble_linux.go`, `session.go` | TCP port 47800, Bluetooth LE service, encryption |
+| `device/meter.go` | Loudness from the Car Thing's microphone, only while listening |
+| `device/system.go` | Screen brightness, and marking a boot as good |
+| `device/kiosk-env` | Nocturne's start hook. Nocturne loads as normal if The Ai Thing fails |
+| `device/web/index.html` | The whole page: looks, panel, input |
+| `device/web/sky.js`, `glass.js` | Moving weather on a canvas, limited to 30 frames per second, and the glass lens |
+| `mac/Sources/main.swift` | Menu bar app, builds and sends the state |
+| `mac/Sources/Actions.swift`, `Config.swift` | What each key does in each app |
+| `mac/Sources/Watcher.swift` | Working or waiting for an answer |
+| `mac/Sources/Music.swift`, `mac/nowplaying.js` | What is playing, media commands, volume |
+| `mac/Sources/Weather.swift`, `Icon.swift`, `TerminalApp.swift`, `Links.swift` | Weather, pictures, Terminal, the two links |
+
+## Messages
+
+Each message is JSON sealed with AES-256-GCM, at most 8 KB. USB is preferred when both links are up. Presses are never queued: a Yes pressed while disconnected must not arrive later. Counters and fresh random values per session stop replays.
+
+- Mac to device: `state`, `icon` (one picture), `art` (a cover in parts of 5,000 bytes), `result` (answer to a press).
+- Device to Mac: `press` with an action, `target` with a direction or an app id.
+- The page reads `/events` and posts to `/do/{action}` and `/pick/{app}`. The device announces a picture only once it has arrived.
+
+## Safety rules
+
+- Yes clicks only a visible one-time approval in the front window. It never clicks "Always allow". Skydive is the one floating exception.
+- While Audio is listening, Stop ends only the recording. It takes another press to stop the AI, so ending a recording cannot interrupt its work.
+- A question from an app you did not pick is never answered blind. The first Yes or No shows it, the second answers.
+- Sending is a separate control, and "Sent" appears only after the message box has emptied.
+- In code editors, keys only click buttons and never type.
+- When a chosen app closes, the target goes back to Auto.
+- Song titles, covers and voice loudness stay between the Mac and the Car Thing. Weather sends only a rounded location.
+
+## Things learned the hard way
+
+- macOS 27 ignored simulated media keys here. The private MediaRemote framework accepts commands from the app, but tells only Apple's own tools what is playing, so `nowplaying.js` runs under `osascript`.
+- Apple's Terminal refuses Accessibility, so its text is read with AppleScript.
+- Dictation starts only with the cursor in a text box, and an app that has just come to the front may ignore the first request to put it there.
+- A tap on a listening Audio key sends an explicit stop, never a toggle. The Ai Thing asks macOS which program is recording, and keeps saying "Listening" until dictation has really let go. Guessing from the microphone alone once turned a stop into a new start.
+- Pressing Start Dictation again does not stop dictation on macOS 27, and neither does a simulated Esc. The DictationIM log says "Skip start dictation due to ongoing request". The Ai Thing takes the keyboard focus for a moment with an invisible window instead, which makes dictation leave the text box.
+- Animating the bar's width cut the device's screen from about 46 to 30 frames per second. The bar moves in small steps instead.
+- macOS may leave out windows on other desktops, so The Ai Thing keeps the ones it has seen. This is a precaution and not proven.
+- Run `--inspect` with `open -W -n --stdout FILE "/Applications/The Ai Thing.app" --args --inspect`. Started straight from a terminal it lacks Accessibility and wrongly reports apps without windows.
+- The device's clock is wrong, so the page uses time differences, never the Mac's time of day.
+
+## Checks
+
+`scripts/build` runs the Go tests and the Mac app's `--self-test`. `--inspect` lists what The Ai Thing can see in each app without pressing anything.
+
+`scripts/test-page` presses every control of the page in a hidden Chrome and prints what each would send. The look was checked with screenshots from the Car Thing.
+
+## Not proven yet
+
+- **One freeze.** The Car Thing froze 3 to 9 minutes after the first glass version was installed on 2026-12-29. The cause is unknown. Later runs of 20 and about 17 minutes were fine.
+- Stopping real dictation with the invisible window.
+- Audio in Muse after the cursor fix, and song details and covers from Spotify.
+- The AI side opening by itself for a real question, and the working light in Muse, ChatGPT and Claude.
+- Catching a real approval request in Muse, picked or in the background.
+- Moving from USB to Bluetooth in daily use. It connected over Bluetooth once by itself during a reinstall.

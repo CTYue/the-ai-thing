@@ -1,0 +1,172 @@
+// aikeysd shows four AI control keys on a Car Thing and sends presses to a Mac
+// over USB networking or Bluetooth LE.
+package main
+
+import (
+	"embed"
+	"encoding/hex"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io/fs"
+	"log"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"time"
+)
+
+//go:embed web
+var web embed.FS
+
+var actions = map[string]bool{"audio": true, "audio_end": true, "send": true, "yes": true, "no": true, "stop": true,
+	"music_play": true, "music_next": true, "music_prev": true, "music_up": true, "music_down": true}
+
+// wallpaper picks the picture for the weather, or the plain one if there is none.
+func wallpaper(root fs.FS, scene string) string {
+	if name := "weather/" + scene + ".jpg"; fs.ValidPath(name) {
+		if _, err := fs.Stat(root, name); err == nil {
+			return name
+		}
+	}
+	return "wallpaper.jpg"
+}
+
+func routes(h *hub, scr *screen, dir string) http.Handler {
+	var id atomic.Int64
+	id.Store(time.Now().UnixMilli())
+	mux := http.NewServeMux()
+	root, _ := fs.Sub(web, "web")
+	mux.Handle("GET /", http.FileServerFS(root))
+	mux.HandleFunc("GET /wallpaper", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		own := filepath.Join(dir, "wallpaper.jpg")
+		if _, err := os.Stat(own); err == nil {
+			w.Header().Set("X-Own-Photo", "1")
+			http.ServeFile(w, r, own)
+			return
+		}
+		http.ServeFileFS(w, r, root, wallpaper(root, r.URL.Query().Get("scene")))
+	})
+	picture := func(w http.ResponseWriter, r *http.Request, b []byte, key string) {
+		if key == "" || r.PathValue("key") != key {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "image/jpeg")
+		w.Write(b)
+	}
+	mux.HandleFunc("GET /icon/{key}", func(w http.ResponseWriter, r *http.Request) {
+		h.mu.Lock()
+		key := r.PathValue("key")
+		b := h.icons[key]
+		h.mu.Unlock()
+		if b == nil {
+			key = ""
+		}
+		picture(w, r, b, key)
+	})
+	mux.HandleFunc("GET /art/{key}", func(w http.ResponseWriter, r *http.Request) {
+		h.mu.Lock()
+		b, key := h.art, h.artKey
+		h.mu.Unlock()
+		picture(w, r, b, key)
+	})
+	mux.HandleFunc("GET /events", func(w http.ResponseWriter, r *http.Request) {
+		fl, ok := w.(http.Flusher)
+		if !ok {
+			http.Error(w, "no streaming", 500)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Header().Set("Cache-Control", "no-store")
+		c := h.subscribe()
+		defer h.unsubscribe(c)
+		go markBootGood()
+		beat := time.NewTicker(10 * time.Second)
+		defer beat.Stop()
+		for {
+			select {
+			case <-r.Context().Done():
+				return
+			case b := <-c:
+				fmt.Fprintf(w, "data: %s\n\n", b)
+			case <-beat.C:
+				fmt.Fprint(w, ": beat\n\n")
+			}
+			fl.Flush()
+		}
+	})
+	mux.HandleFunc("POST /pick/{app}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(msg{"ok": h.send(msg{"t": "target", "app": r.PathValue("app")})})
+	})
+	mux.HandleFunc("POST /do/{what}", func(w http.ResponseWriter, r *http.Request) {
+		what := r.PathValue("what")
+		out := msg{"ok": true}
+		n := id.Add(1)
+		switch {
+		case actions[what]:
+			out["id"] = n
+			out["ok"] = h.send(msg{"t": "press", "id": n, "act": what})
+		case what == "next" || what == "prev" || what == "auto":
+			out["ok"] = h.send(msg{"t": "target", "dir": map[string]int{"next": 1, "prev": -1, "auto": 0}[what]})
+		case what == "brightness":
+			out["msg"] = scr.next()
+		case what == "nocturne":
+			if err := backToNocturne(dir); err != nil {
+				log.Printf("nocturne: %v", err)
+				out["ok"], out["msg"] = false, "Could not switch to Nocturne"
+			}
+		default:
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(out)
+	})
+	return mux
+}
+
+func main() {
+	dir := flag.String("dir", "/opt/nocturne/ai-keys", "data folder")
+	page := flag.String("http", "127.0.0.1:8090", "page address")
+	usb := flag.String("usb", ":47800", "USB link address")
+	micTest := flag.Bool("mic-test", false, "print voice levels for 3 seconds, then exit")
+	flag.Parse()
+	if *micTest {
+		h := newHub(nil)
+		c, want := h.subscribe(), make(chan bool, 2)
+		want <- true
+		time.AfterFunc(3*time.Second, func() { want <- false; close(want) })
+		go func() {
+			for b := range c {
+				fmt.Println(string(b))
+			}
+		}()
+		meterLoop(h, want)
+		time.Sleep(100 * time.Millisecond)
+		return
+	}
+
+	b, err := os.ReadFile(filepath.Join(*dir, "secret"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	secret, err := hex.DecodeString(strings.TrimSpace(string(b)))
+	if err != nil || len(secret) != 32 {
+		log.Fatal("secret must be 64 hex characters")
+	}
+	h := newHub(secret)
+	scr := newScreen(*dir)
+	scr.apply()
+	want := make(chan bool, 16)
+	h.onListen = func(on bool) { want <- on }
+	go meterLoop(h, want)
+	go h.watch()
+	go serveUSB(h, *usb)
+	go serveBLE(h)
+	log.Fatal(http.ListenAndServe(*page, routes(h, scr, *dir)))
+}

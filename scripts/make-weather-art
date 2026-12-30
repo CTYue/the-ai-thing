@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Redraws the weather wallpapers. Needs Google Chrome.
+. "$(dirname "$0")/common.sh"
+tmp=$(mktemp -d)
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --user-data-dir="$tmp/c" --dump-dom "file://$ROOT/scripts/weather-art.html" > "$tmp/o" 2>/dev/null & p=$!
+for _ in $(seq 1 60); do grep -q '</html>' "$tmp/o" && break; sleep 0.5; done
+kill $p 2>/dev/null || true
+python3 - "$tmp/o" "$ROOT/device/web/weather" <<'P'
+import base64, json, re, sys
+d = json.loads(re.search(r'<pre>(.*?)</pre>', open(sys.argv[1]).read(), re.S)[1])
+for k, v in d.items():
+    open(f"{sys.argv[2]}/{k}.jpg", "wb").write(base64.b64decode(v.split(",")[1]))
+print(len(d), "pictures drawn")
+P

@@ -1,0 +1,256 @@
+package main
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"sync"
+	"time"
+)
+
+const linkTimeout = 13 * time.Second
+
+type msg map[string]any
+
+// link is one transport. Only a peer holding the shared secret can make it live.
+type link struct {
+	name    string
+	write   func([]byte) error
+	pending *session
+	live    *session
+	seen    time.Time
+}
+
+type hub struct {
+	listening bool
+	onListen  func(bool)
+	mu        sync.Mutex
+	secret    []byte
+	links     []*link
+	state     msg
+	icons     map[string][]byte
+	stateAt   time.Time
+	art       []byte // cover of what is playing
+	artKey    string
+	artPart   []byte // cover still arriving
+	artNext   int
+	subs      map[chan []byte]bool
+	onLost    func(string)
+}
+
+func newHub(secret []byte) *hub {
+	return &hub{secret: secret, subs: map[chan []byte]bool{}, state: msg{}, icons: map[string][]byte{}}
+}
+
+func (h *hub) addLink(name string, write func([]byte) error) *link {
+	l := &link{name: name, write: write}
+	h.mu.Lock()
+	h.links = append(h.links, l)
+	h.mu.Unlock()
+	return l
+}
+
+func (h *hub) removeLink(l *link) {
+	h.mu.Lock()
+	for i, x := range h.links {
+		if x == l {
+			h.links = append(h.links[:i], h.links[i+1:]...)
+			break
+		}
+	}
+	h.publishLocked()
+	h.mu.Unlock()
+}
+
+func (h *hub) receive(l *link, f []byte) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if isHello(f) {
+		var reply []byte
+		l.pending, reply = accept(h.secret, f)
+		_ = l.write(reply)
+		return
+	}
+	var p []byte
+	err := errFrame
+	if l.pending != nil {
+		if p, err = l.pending.open(f); err == nil {
+			l.live, l.pending = l.pending, nil
+		}
+	}
+	if err != nil && l.live != nil {
+		p, err = l.live.open(f)
+	}
+	if err != nil {
+		return
+	}
+	l.seen = time.Now()
+	var m msg
+	if json.Unmarshal(p, &m) != nil {
+		return
+	}
+	h.handleLocked(l, m)
+}
+
+func (h *hub) handleLocked(l *link, m msg) {
+	switch m["t"] {
+	case "ping":
+		h.sendLocked(l, msg{"t": "pong"})
+	case "state":
+		h.state, h.stateAt = m, time.Now()
+		h.publishLocked()
+	case "icon":
+		key, _ := m["key"].(string)
+		data, _ := m["jpg"].(string)
+		if b, err := base64.StdEncoding.DecodeString(data); err == nil && key != "" {
+			if len(h.icons) < 200 { // about 1 MB
+				h.icons[key] = b
+			}
+			h.publishLocked()
+		}
+	case "art":
+		key, _ := m["key"].(string)
+		data, _ := m["d"].(string)
+		i, _ := m["i"].(float64)
+		n, _ := m["n"].(float64)
+		b, err := base64.StdEncoding.DecodeString(data)
+		if int(i) == 0 {
+			h.artPart, h.artNext = nil, 0
+		}
+		if err != nil || key == "" || n > 16 || int(i) != h.artNext {
+			return
+		}
+		h.artPart = append(h.artPart, b...)
+		h.artNext++
+		if h.artNext == int(n) {
+			h.art, h.artKey, h.artPart = h.artPart, key, nil
+			h.publishLocked()
+		}
+	case "result":
+		h.broadcastLocked(m)
+	}
+}
+
+func (h *hub) sendLocked(l *link, m msg) bool {
+	b, err := json.Marshal(m)
+	return err == nil && l.write(l.live.seal(b)) == nil
+}
+
+func (h *hub) activeLocked() *link {
+	var best *link
+	for _, l := range h.links {
+		if l.live != nil && time.Since(l.seen) < linkTimeout && (best == nil || l.name == "usb") {
+			best = l
+		}
+	}
+	return best
+}
+
+// send never queues: a YES pressed while disconnected must not arrive later.
+func (h *hub) send(m msg) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	l := h.activeLocked()
+	return l != nil && h.sendLocked(l, m)
+}
+
+func (h *hub) snapshotLocked() msg {
+	m := msg{"t": "state", "link": ""}
+	if l := h.activeLocked(); l != nil {
+		for k, v := range h.state {
+			m[k] = v
+		}
+		m["link"] = l.name
+		if !h.hasIconLocked(m["icon"]) {
+			delete(m, "icon") // still on its way
+		}
+		if apps, ok := m["apps"].([]any); ok {
+			row := []msg{}
+			for _, a := range apps {
+				a, ok := a.(map[string]any)
+				if !ok {
+					continue
+				}
+				c := msg{}
+				for k, v := range a {
+					if k != "icon" || h.hasIconLocked(v) {
+						c[k] = v
+					}
+				}
+				row = append(row, c)
+			}
+			m["apps"] = row
+		}
+		if song, ok := m["media"].(map[string]any); ok {
+			c := msg{"age": time.Since(h.stateAt).Milliseconds()}
+			for k, v := range song {
+				if k != "art" || v == h.artKey {
+					c[k] = v
+				}
+			}
+			m["media"] = c
+		}
+	}
+	return m
+}
+
+func (h *hub) hasIconLocked(key any) bool {
+	k, _ := key.(string)
+	return h.icons[k] != nil
+}
+
+func (h *hub) publishLocked() {
+	m := h.snapshotLocked()
+	h.broadcastLocked(m)
+	if on := m["listening"] == true; on != h.listening && h.onListen != nil {
+		h.listening = on
+		h.onListen(on)
+	}
+}
+
+func (h *hub) broadcastLocked(m msg) {
+	b, _ := json.Marshal(m)
+	for c := range h.subs {
+		select {
+		case c <- b:
+		default:
+		}
+	}
+}
+
+func (h *hub) subscribe() chan []byte {
+	c := make(chan []byte, 16)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.subs[c] = true
+	b, _ := json.Marshal(h.snapshotLocked())
+	c <- b
+	return c
+}
+
+func (h *hub) unsubscribe(c chan []byte) {
+	h.mu.Lock()
+	delete(h.subs, c)
+	h.mu.Unlock()
+}
+
+func (h *hub) watch() {
+	for range time.Tick(time.Second) {
+		h.mu.Lock()
+		var lost []string
+		for _, l := range h.links {
+			if l.live != nil && time.Since(l.seen) >= linkTimeout {
+				l.live = nil
+				lost = append(lost, l.name)
+			}
+		}
+		if len(lost) > 0 {
+			h.publishLocked()
+		}
+		h.mu.Unlock()
+		for _, n := range lost {
+			if h.onLost != nil {
+				h.onLost(n)
+			}
+		}
+	}
+}

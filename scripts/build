@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Builds build/aikeysd (Car Thing) and build/The Ai Thing.app (Mac).
+. "$(dirname "$0")/common.sh"
+cd "$ROOT"
+GO_VERSION=1.27.5
+GO_SHA=fc3e42ad253316ca380b8c79650e5949a2070035240bcba14020400eef19d2b0
+if [ ! -x .tools/go/bin/go ]; then
+  mkdir -p .tools
+  curl -fsSL -o .tools/go.tgz "https://go.dev/dl/go$GO_VERSION.darwin-arm64.tar.gz"
+  echo "$GO_SHA  .tools/go.tgz" | shasum -a 256 -c -
+  tar xzf .tools/go.tgz -C .tools
+  rm .tools/go.tgz
+fi
+export GOPATH="$ROOT/.tools/gopath" PATH="$ROOT/.tools/go/bin:$PATH"
+APP="build/The Ai Thing.app"
+mkdir -p "$APP/Contents/MacOS"
+(cd device && go vet ./... && go test ./... && GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o ../build/aikeysd .) & dev=$!
+swiftc -O -target arm64-apple-macosx15.0 mac/Sources/*.swift -o "$APP/Contents/MacOS/AIKeys" & mac=$!
+wait $dev; wait $mac
+"$APP/Contents/MacOS/AIKeys" --self-test
+cp mac/Info.plist "$APP/Contents/Info.plist"
+mkdir -p "$APP/Contents/Resources"
+cp mac/nowplaying.js "$APP/Contents/Resources/"
+# A stable local signature, so macOS keeps the Accessibility permission across rebuilds.
+KC="$ROOT/.tools/signing.keychain-db"
+if [ ! -f "$KC" ]; then
+  (umask 077
+    cd .tools
+    openssl rand -hex 16 > signing.pass
+    printf '[req]\ndistinguished_name=d\nx509_extensions=e\nprompt=no\n[d]\nCN=AI Keys Local\n[e]\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=critical,codeSigning\n' > signing.cnf
+    /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -config signing.cnf -keyout signing.key -out signing.crt 2>/dev/null
+    /usr/bin/openssl pkcs12 -export -inkey signing.key -in signing.crt -out signing.p12 -passout file:signing.pass
+    security create-keychain -p "$(cat signing.pass)" "$KC"
+    security set-keychain-settings "$KC"
+    security import signing.p12 -k "$KC" -P "$(cat signing.pass)" -T /usr/bin/codesign >/dev/null
+    security set-key-partition-list -S apple-tool:,apple: -s -k "$(cat signing.pass)" "$KC" >/dev/null
+    rm signing.key signing.p12 signing.cnf)
+fi
+security unlock-keychain -p "$(cat .tools/signing.pass)" "$KC"
+ID=$(openssl x509 -in .tools/signing.crt -noout -fingerprint -sha1 | sed 's/.*=//; s/://g')
+codesign --force --sign "$ID" --keychain "$KC" "$APP"
+echo "Built $APP and build/aikeysd"

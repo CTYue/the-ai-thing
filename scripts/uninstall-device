@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Removes The Ai Thing from the Car Thing and brings Nocturne back.
+. "$(dirname "$0")/common.sh"
+DEVICE=$(find_device)
+require_nocturne
+on_device "set -e
+  cd /opt/nocturne
+  if [ -f kiosk-env ]; then
+    sed '/^# >>> ai-keys >>>\$/,/^# <<< ai-keys <<<\$/d' kiosk-env > kiosk-env.new
+    if [ -s kiosk-env.new ]; then mv kiosk-env.new kiosk-env; else rm -f kiosk-env kiosk-env.new; fi
+  fi
+  rm -rf $REMOTE; sync
+  systemctl stop ai-keys 2>/dev/null || true
+  systemctl restart chromium-kiosk"
+echo "Removed. Nocturne is starting."

@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Presses every key, the dial and the panel of the page in a hidden Chrome and prints what each would send.
+# Nothing reaches a Car Thing or an AI app.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+[ -x "$CHROME" ] || { echo "This check needs Google Chrome." >&2; exit 1; }
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; mkdir "$T/shot"
+python3 - $T <<'P'
+import sys
+s=open('device/web/index.html').read()
+tag='<script src="sky.js"></script>\n'; assert s.count(tag)==1
+s=s.replace('<script src="glass.js"></script>\n','').replace('makeLenses();\n','')
+s=s.replace(tag,'').replace('<script>','<script>'+open('device/web/sky.js').read()+'\n',1)
+s=s.replace('<script>','''<script>const L=[];window.fetch=async u=>{L.push(u.slice(4));return {json:async()=>({ok:true,id:L.length})}};
+class EventSource{constructor(){setTimeout(()=>this.onmessage({data:'{"t":"state","link":"usb","name":"x"}'}),10)}}
+''',1).replace('</script>','''
+const W=t=>new Promise(r=>setTimeout(r,t)),K=(t,k,o)=>dispatchEvent(new KeyboardEvent(t,{key:k,...o})),out=[];
+const step=async(n,f)=>{L.length=0;await f();await W(400);out.push(n+": "+L.join(","))};
+(async()=>{await W(100);
+await step("tap 1",async()=>{K("keydown","1");await W(80);K("keyup","1")});
+await step("hold 1",async()=>{K("keydown","1");for(let i=0;i<5;i++){await W(200);K("keydown","1",{repeat:true})}K("keyup","1")});
+const p=(t)=>$("audio").dispatchEvent(new PointerEvent(t));
+await step("touch tap",async()=>{p("pointerdown");await W(80);p("pointerup");p("pointerleave");$("audio").click()});
+await step("touch hold",async()=>{p("pointerdown");await W(900);p("pointerup");p("pointerleave");$("audio").click()});
+await step("tap 1 while listening",async()=>{$("audio").classList.add("on");K("keydown","1");await W(80);K("keyup","1");$("audio").classList.remove("on")});
+await step("touch while listening",async()=>{$("audio").classList.add("on");p("pointerdown");await W(80);p("pointerup");$("audio").classList.remove("on")});
+await step("long press while listening",async()=>{$("audio").classList.add("on");p("pointerdown");await W(900);p("pointerup");$("audio").classList.remove("on")});
+await step("dial press",async()=>{K("keydown","Enter");K("keyup","Enter")});
+await step("dial hold",async()=>{K("keydown","Enter");for(let i=0;i<5;i++){await W(200);K("keydown","Enter",{repeat:true})}K("keyup","Enter")});
+await step("dial hold while already listening",async()=>{$("audio").classList.add("on");K("keydown","Enter");await W(700);K("keyup","Enter");$("audio").classList.remove("on")});
+await step("two quick dial presses",async()=>{K("keydown","Enter");await W(100);K("keyup","Enter");await W(400);K("keydown","Enter");await W(100);K("keyup","Enter")});
+const B=async t=>{K("keydown","Escape");await W(t);K("keyup","Escape");await W(50);out.push("   now on "+page)};
+await step("back press",()=>B(80));await step("back press again",()=>B(80));await step("back held",()=>B(1000));await step("back press after hold",()=>B(80));
+await step("button 2",async()=>{K("keydown","2");K("keyup","2")});
+const Wh=d=>dispatchEvent(new WheelEvent("wheel",{deltaX:d,cancelable:true}));
+await step("dial turn",async()=>Wh(1));await step("dial spun fast",async()=>{for(let i=0;i<5;i++){Wh(1);await W(70)}});await step("tap face",async()=>$("face").onclick());await step("tap cover",async()=>{await W(400);$("cover").onclick()});
+for(const k of ["m_prev","m_play","m_next"])await step("tap "+k,async()=>$(k).click());
+await step("tap panel",async()=>$("footer").click());
+await step("button 3, 4",async()=>{for(const n of "34"){K("keydown",n);K("keyup",n);await W(50)}});
+await step("dial left",async()=>Wh(-1));
+document.title="done";document.body.innerHTML="<pre>"+out.join("\\n")+"</pre>"})()</script>''',1)
+open(sys.argv[1]+'/shot/hold.html','w').write(s)
+P
+"$CHROME" --headless=new --user-data-dir=$T/chrome --virtual-time-budget=30000 --dump-dom "file://$T/shot/hold.html" > $T/hold.out 2>/dev/null & p=$!
+for i in $(seq 1 30); do grep -q '</html>' $T/hold.out && break; sleep .5; done; kill $p 2>/dev/null; wait $p 2>/dev/null
+sed -n '/<pre>/,/<\/pre>/p' $T/hold.out | sed 's/<[^>]*>//g' > $T/got
+cat $T/got
+grep -q '^dial left' $T/got || { echo "The page did not finish." >&2; exit 1; }
+

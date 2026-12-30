@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# scripts/device-mode keys|nocturne|status
+. "$(dirname "$0")/common.sh"
+DEVICE=$(find_device)
+case "${1:-status}" in
+  keys | nocturne)
+    on_device "test -d $REMOTE && echo $1 > $REMOTE/mode && sync; systemctl stop ai-keys 2>/dev/null || true; systemctl restart chromium-kiosk" ;;
+  status)
+    on_device "echo mode: \$(cat $REMOTE/mode); systemctl --no-pager status ai-keys | head -5; journalctl -u ai-keys -n 20 --no-pager; fw_printenv slot_active slot_a_tries slot_b_tries" ;;
+  *) echo "usage: scripts/device-mode keys|nocturne|status" >&2; exit 2 ;;
+esac
