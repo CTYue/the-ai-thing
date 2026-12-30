@@ -5,7 +5,7 @@ import ServiceManagement
 let logFile: FileHandle? = {
     // Tests must not wipe the running app's log.
     if CommandLine.arguments.contains("--self-test") || CommandLine.arguments.contains("--inspect") { return nil }
-    let u = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/The Ai Thing.log")
+    let u = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/The AiThing.log")
     _ = FileManager.default.createFile(atPath: u.path, contents: nil)   // starts fresh on each launch
     return try? FileHandle(forWritingTo: u)
 }()
@@ -193,7 +193,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func refresh() {
         let on = active != nil
-        let i = NSImage(systemSymbolName: on ? "keyboard.fill" : "keyboard", accessibilityDescription: on ? "The Ai Thing connected" : "The Ai Thing not connected")
+        let i = NSImage(systemSymbolName: on ? "keyboard.fill" : "keyboard", accessibilityDescription: on ? "The AiThing connected" : "The AiThing not connected")
         i?.isTemplate = true
         item.button?.image = i
     }
@@ -224,7 +224,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add("Reload Buttons", #selector(reload))
         add("Open at Login", #selector(login), on: SMAppService.mainApp.status == .enabled)
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Quit The Ai Thing", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: "Quit The AiThing", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     }
 
     @objc private func openAccess() {

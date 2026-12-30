@@ -197,7 +197,7 @@ body{isolation:isolate}   /* keeps the blurred cover above the wallpaper */
 </div>
 <div id="bar"><b></b><i></i></div>
 <div id="time"><span id="t0"></span><span id="t1"></span><div id="mid"><i></i><i></i><b id="note" role="status"></b></div></div>
-<footer id="footer"><div id="apps"></div><div id="who"><div id="cover"><svg viewBox="0 0 24 24"><path fill="#fff" d="M9 4.6l11-2.3v13.2a3.2 3.2 0 1 1-2-3V6.7L11 8.2v9.6a3.2 3.2 0 1 1-2-3z"/></svg><img id="art" alt="" hidden><img id="badge" alt="" hidden></div><img id="face" alt="" hidden><div id="app"><span id="name">No Mac</span><small id="how" role="status">Open The Ai Thing on your Mac</small></div></div><div id="say"></div><div id="tunes"><button id="m_prev" aria-label="Previous"><svg viewBox="0 0 24 24"><path class="solid" d="M12 5.2v13.6L3 12zM21 5.2v13.6L12 12z"/></svg></button><button id="m_play" aria-label="Play or pause"><svg viewBox="0 0 24 24"><path class="solid" id="glyph" d=""/></svg></button><button id="m_next" aria-label="Next"><svg viewBox="0 0 24 24"><path class="solid" d="M12 5.2v13.6L21 12zM3 5.2v13.6L12 12z"/></svg></button></div></footer>
+<footer id="footer"><div id="apps"></div><div id="who"><div id="cover"><svg viewBox="0 0 24 24"><path fill="#fff" d="M9 4.6l11-2.3v13.2a3.2 3.2 0 1 1-2-3V6.7L11 8.2v9.6a3.2 3.2 0 1 1-2-3z"/></svg><img id="art" alt="" hidden><img id="badge" alt="" hidden></div><img id="face" alt="" hidden><div id="app"><span id="name">No Mac</span><small id="how" role="status">Open The AiThing on your Mac</small></div></div><div id="say"></div><div id="tunes"><button id="m_prev" aria-label="Previous"><svg viewBox="0 0 24 24"><path class="solid" d="M12 5.2v13.6L3 12zM21 5.2v13.6L12 12z"/></svg></button><button id="m_play" aria-label="Play or pause"><svg viewBox="0 0 24 24"><path class="solid" id="glyph" d=""/></svg></button><button id="m_next" aria-label="Next"><svg viewBox="0 0 24 24"><path class="solid" d="M12 5.2v13.6L21 12zM3 5.2v13.6L12 12z"/></svg></button></div></footer>
 
 <script src="sky.js"></script>
 <script src="glass.js"></script>
@@ -446,7 +446,7 @@ src.onmessage = e => {
   if (!face.hidden && face.dataset.k !== m.icon) { face.dataset.k = m.icon; $("badge").src = face.src = "/icon/" + m.icon; }
   $("badge").hidden = face.hidden;
   status = linked ? m.busy === "needs" ? "Needs your answer" : (m.app ? m.app + ", " : "") + (m.link === "usb" ? "USB" : "Bluetooth") + ({ working: ", working" }[m.busy] || (m.auto ? ", follows front app" : ", locked"))
-    : "Open The Ai Thing on your Mac";
+    : "Open The AiThing on your Mac";
   draw();
 };
 let opened = false;

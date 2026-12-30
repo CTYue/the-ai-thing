@@ -1,3 +1,5 @@
+<img src="mac/icon/icon.png" width="128" alt="The AiThing icon: a small Car Thing with four coloured keys and a play button dial, in front of a forest">
+
 # The Ai Thing
 
 Turns a Spotify Car Thing running [Nocturne](https://github.com/usenocturne/nocturne) 4.1 into a four-key control pad for AI apps on a Mac: **Audio, YES, NO, STOP**. It connects over USB or Bluetooth.
@@ -51,7 +53,7 @@ cd the-ai-thing
 scripts/build
 ```
 
-The first build also downloads Go into the project folder. It ends with `Built build/The Ai Thing.app and build/aikeysd`.
+The first build also downloads Go into the project folder. It ends with `Built build/The AiThing.app and build/aikeysd`.
 
 ### 3. Install on the Car Thing
 
@@ -67,8 +69,8 @@ The four keys appear within about 20 seconds. This step also pairs the Car Thing
 ### 4. Install the Mac app
 
 ```bash
-cp -R "build/The Ai Thing.app" /Applications/
-open "/Applications/The Ai Thing.app"
+cp -R "build/The AiThing.app" /Applications/
+open "/Applications/The AiThing.app"
 ```
 
 A keyboard icon appears in the menu bar. Allow these when macOS asks:
@@ -96,23 +98,23 @@ To use Bluetooth, plug the Car Thing into a charger instead of the Mac. It resta
 | "Your Mac does not see the Car Thing over USB" | Use another cable or port, plug straight into the Mac, and wait a minute for it to start |
 | "This does not look like a Car Thing running Nocturne 4.1" | Install or update Nocturne first (step 1) |
 | The keys show, but the Mac app says "Looking for your Car Thing" | Allow Local Network and Bluetooth in System Settings > Privacy & Security, then run `scripts/install-device` again |
-| Yes, No and Stop do nothing | Switch The Ai Thing off and on under Privacy & Security > Accessibility |
+| Yes, No and Stop do nothing | Switch The AiThing off and on under Privacy & Security > Accessibility |
 | Audio does not start | Turn on Dictation, and click once in the AI app's message box |
 | The screen is frozen | Unplug the Car Thing and plug it back in |
 
-`scripts/device-mode status` shows what the Car Thing is doing. The Mac app's log is `~/Library/Logs/The Ai Thing.log`.
+`scripts/device-mode status` shows what the Car Thing is doing. The Mac app's log is `~/Library/Logs/The AiThing.log`.
 
 ### Update
 
-Connect the Car Thing over USB, quit The Ai Thing from its menu, then:
+Connect the Car Thing over USB, quit The AiThing from its menu, then:
 
 ```bash
 git pull
 scripts/build
 scripts/install-device
-rm -rf "/Applications/The Ai Thing.app"
-cp -R "build/The Ai Thing.app" /Applications/
-open "/Applications/The Ai Thing.app"
+rm -rf "/Applications/The AiThing.app"
+cp -R "build/The AiThing.app" /Applications/
+open "/Applications/The AiThing.app"
 ```
 
 ### Go back or remove
@@ -160,7 +162,7 @@ This needs no login or permission. It uses Apple's private MediaRemote framework
 
 ## Screen design
 
-Click the The Ai Thing icon in the Mac menu bar and choose **Screen Design**: Glass, Light, Circles or Lock Screen. The Car Thing changes at once.
+Click The AiThing icon in the Mac menu bar and choose **Screen Design**: Glass, Light, Circles or Lock Screen. The Car Thing changes at once.
 
 ## Wallpaper
 

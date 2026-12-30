@@ -187,7 +187,7 @@ final class Actor {
             return dryRun ? Outcome(ok: true, text: "Dictation in \(name)") : dictate(AX.app(p), name)
         }
         if dryRun { return Outcome(ok: true, text: "\(act) in \(app.name)") }
-        guard AXIsProcessTrusted() else { return Outcome(ok: false, text: "Allow The Ai Thing in Accessibility settings on your Mac") }
+        guard AXIsProcessTrusted() else { return Outcome(ok: false, text: "Allow The AiThing in Accessibility settings on your Mac") }
         guard let proc = running(app) else { return Outcome(ok: false, text: "\(app.name) is not open") }
         if app.overlay != true, !proc.isActive {
             AX.wake(proc.processIdentifier)
@@ -201,7 +201,7 @@ final class Actor {
         screen = nil
         if proc.bundleIdentifier == TerminalApp.bundle {
             guard let t = TerminalApp.text() else {
-                return Outcome(ok: false, text: "Allow The Ai Thing to control Terminal: Privacy & Security, Automation")
+                return Outcome(ok: false, text: "Allow The AiThing to control Terminal: Privacy & Security, Automation")
             }
             screen = t
         }
@@ -308,7 +308,7 @@ final class Actor {
     private var screen: String?      // Terminal's text for the current press
     private let space = HeldSpace()
 
-    /// True only while a microphone is really on for something The Ai Thing started.
+    /// True only while a microphone is really on for something The AiThing started.
 /// For the light: cheap enough to ask all the time. The full look happens every 2 seconds at most.
     var listening: Bool {
         if space.isDown { return true }
@@ -388,7 +388,7 @@ final class Actor {
     }
 
     private func dictate(_ ax: AXUIElement, _ name: String) -> Outcome {
-        guard AXIsProcessTrusted() else { return Outcome(ok: false, text: "Allow The Ai Thing in Accessibility settings on your Mac") }
+        guard AXIsProcessTrusted() else { return Outcome(ok: false, text: "Allow The AiThing in Accessibility settings on your Mac") }
         if recordingNow { return stopDictation() }
         dictating = nil
         guard let item = AX.dictationItem(ax) else { return Outcome(ok: false, text: "\(name) has no Dictation menu") }

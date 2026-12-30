@@ -1,5 +1,5 @@
 // Prints one line of JSON whenever what is playing on this Mac changes.
-// macOS only answers this question for its own tools, so The Ai Thing runs it with /usr/bin/osascript.
+// macOS only answers this question for its own tools, so The AiThing runs it with /usr/bin/osascript.
 ObjC.import('Foundation');
 ObjC.import('unistd');
 function run() {
@@ -9,8 +9,8 @@ function run() {
   const print = o => out.writeData($(JSON.stringify(o) + '\n').dataUsingEncoding($.NSUTF8StringEncoding));
   if (!R) { print({ error: 'not available' }); return; }
   let last = '', cover = '';
-  const end = Date.now() + 3600e3;                   // The Ai Thing starts a fresh one every hour
-  while ($.getppid() !== 1 && Date.now() < end) {    // and it stops when The Ai Thing quits
+  const end = Date.now() + 3600e3;                   // The AiThing starts a fresh one every hour
+  while ($.getppid() !== 1 && Date.now() < end) {    // and it stops when The AiThing quits
     try {
       const item = R.localNowPlayingItem, info = item.isNil() ? null : item.nowPlayingInfo;
       const get = k => { const v = info.objectForKey(P + k); return v.isNil() ? undefined : ObjC.unwrap(v); };

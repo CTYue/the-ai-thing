@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds build/aikeysd (Car Thing) and build/The Ai Thing.app (Mac).
+# Builds build/aikeysd (Car Thing) and build/The AiThing.app (Mac).
 . "$(dirname "$0")/common.sh"
 cd "$ROOT"
 GO_VERSION=1.27.5
@@ -12,7 +12,7 @@ if [ ! -x .tools/go/bin/go ]; then
   rm .tools/go.tgz
 fi
 export GOPATH="$ROOT/.tools/gopath" PATH="$ROOT/.tools/go/bin:$PATH"
-APP="build/The Ai Thing.app"
+APP="build/The AiThing.app"
 mkdir -p "$APP/Contents/MacOS"
 (cd device && go vet ./... && go test ./... && GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o ../build/aikeysd .) & dev=$!
 swiftc -O -target arm64-apple-macosx15.0 mac/Sources/*.swift -o "$APP/Contents/MacOS/AIKeys" & mac=$!
@@ -20,7 +20,7 @@ wait $dev; wait $mac
 "$APP/Contents/MacOS/AIKeys" --self-test
 cp mac/Info.plist "$APP/Contents/Info.plist"
 mkdir -p "$APP/Contents/Resources"
-cp mac/nowplaying.js "$APP/Contents/Resources/"
+cp mac/nowplaying.js mac/icon/AppIcon.icns "$APP/Contents/Resources/"
 # A stable local signature, so macOS keeps the Accessibility permission across rebuilds.
 KC="$ROOT/.tools/signing.keychain-db"
 if [ ! -f "$KC" ]; then

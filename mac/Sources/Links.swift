@@ -186,7 +186,7 @@ final class BluetoothLink: Link {
 
     var problem: String? {
         switch central?.state {
-        case .unauthorized: "Bluetooth is not allowed for The Ai Thing"
+        case .unauthorized: "Bluetooth is not allowed for The AiThing"
         case .poweredOff: "Bluetooth is off on this Mac"
         default: nil
         }

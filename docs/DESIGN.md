@@ -4,7 +4,7 @@ The [README](../README.md) covers setup and daily use. This file explains why th
 
 ## Names
 
-The project is called The Ai Thing. It began as AI Keys, and internal names keep that: the bundle id `local.aikeys.mac`, the device program `aikeysd`, and the folders `~/.config/ai-keys` and `/opt/nocturne/ai-keys`. Changing them would lose pairing, settings and macOS permissions.
+The project is called The Ai Thing. The Mac app is called The AiThing. It began as AI Keys, and internal names keep that: the bundle id `local.aikeys.mac`, the device program `aikeysd`, and the folders `~/.config/ai-keys` and `/opt/nocturne/ai-keys`. Changing them would lose pairing, settings and macOS permissions.
 
 ## Working agreement
 
@@ -89,7 +89,8 @@ Each message is JSON sealed with AES-256-GCM, at most 8 KB. USB is preferred whe
 - Pressing Start Dictation again does not stop dictation on macOS 27, and neither does a simulated Esc. The DictationIM log says "Skip start dictation due to ongoing request". The Ai Thing takes the keyboard focus for a moment with an invisible window instead, which makes dictation leave the text box.
 - Animating the bar's width cut the device's screen from about 46 to 30 frames per second. The bar moves in small steps instead.
 - macOS may leave out windows on other desktops, so The Ai Thing keeps the ones it has seen. This is a precaution and not proven.
-- Run `--inspect` with `open -W -n --stdout FILE "/Applications/The Ai Thing.app" --args --inspect`. Started straight from a terminal it lacks Accessibility and wrongly reports apps without windows.
+- Run `--inspect` with `open -W -n --stdout FILE "/Applications/The AiThing.app" --args --inspect`. Started straight from a terminal it lacks Accessibility and wrongly reports apps without windows.
+- The Mac icon (`mac/icon/`) is drawn in `icon.svg` and shows the device in front of the sunny forest, with a white play button as its dial. `AppIcon.icns` leaves out the 16 and 32 pixel pictures: macOS 27 put those on a gray plate, and shrinks the large one cleanly.
 - The device's clock is wrong, so the page uses time differences, never the Mac's time of day.
 
 ## Checks
