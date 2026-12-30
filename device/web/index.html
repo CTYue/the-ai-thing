@@ -76,7 +76,7 @@ footer{padding-right:24px}
 .song #face,.song #say{display:none}
 .song #name{font-size:25px;line-height:1.18;letter-spacing:-.4px;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .song #how{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-/* Swipe: the song on one side, all AI apps on the other. The dial follows the side you see. */
+/* Swipe: the song on one side, all AI apps on the other. The dial is the volume on both. */
 html{touch-action:none}
 #mid{position:absolute;left:50%;top:0;transform:translateX(-50%);height:26px;display:flex;align-items:center;gap:9px}
 #mid i{width:11px;height:11px;border-radius:6px;background:rgba(255,255,255,.6);box-shadow:0 1px 4px rgba(0,0,0,.5)}
@@ -97,7 +97,7 @@ html{touch-action:none}
 .ai #apps{display:flex}
 .ai #who,.ai #say,.ai #tunes{display:none}
 .ai footer{padding:0 18px!important}
-.ai #bar b{opacity:0}
+.ai:not(.volume) #bar b{opacity:0}
 [data-look=light] #apps button{color:#1c1c1e}
 [data-look=light] #apps svg{stroke:#1c1c1e}
 [data-look=light] #apps button.now{background:rgba(120,120,140,.1)}
@@ -319,7 +319,7 @@ try { locked = JSON.parse(localStorage.getItem("locked")); } catch (e) { console
 function lock(m) {
   if (!m.link) { if (locked) paintLock(); return; }   // asleep: no news, so it stays locked
   // The clock here is wrong, so it counts on from the Mac's. The same message can come twice, later.
-  if (m.lock) locked = { at: m.lock.at, h24: m.lock.h24, ahead: locked && locked.at === m.lock.at ? locked.ahead : m.lock.at - Date.now(), sky: m.sky || "", scene: m.scene || "" };
+  if (m.lock) locked = { at: m.lock.at, ahead: locked && locked.at === m.lock.at ? locked.ahead : m.lock.at - Date.now(), sky: m.sky || "", scene: m.scene || "" };
   else locked = null;
   if (locked) localStorage.setItem("locked", JSON.stringify(locked)); else localStorage.removeItem("locked");
   paintLock();
@@ -334,7 +334,7 @@ function paintLock() {
     dial = back = talking = waiting = volUntil = 0; dialTalking = false; from = null; message = "";
   }
   const d = new Date(Date.now() + locked.ahead), f = o => d.toLocaleString("en-US", { timeZone: "UTC", ...o });
-  const [time, half] = f({ hour: "numeric", minute: "2-digit", hourCycle: locked.h24 ? "h23" : "h12" }).split(/\s/), t = /^(\S+°) (.*)$/.exec(locked.sky) || [];
+  const [time, half] = f({ hour: "numeric", minute: "2-digit", hourCycle: "h12" }).split(/\s/), t = /^(\S+°) (.*)$/.exec(locked.sky) || [];
   if ($("clock").dataset.t !== time + half) {
     $("clock").dataset.t = time + half;
     const s = document.createElement("small"); s.textContent = half || "";
@@ -357,7 +357,7 @@ const mmss = ms => { const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), 
 const put = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
 // The song has the panel, except when your assistant needs an answer or you are choosing an app.
 function draw() {
-  const now = Date.now(), ai = page === "ai", song = linked && media && !ai, turning = linked && !ai && vol >= 0 && now < volUntil;
+  const now = Date.now(), ai = page === "ai", song = linked && media && !ai, turning = linked && vol >= 0 && now < volUntil;
   const pos = media && media.len ? Math.min(media.len, media.pos + (media.on ? now - mediaAt : 0)) : 0;
   document.body.classList.toggle("song", !!song);
   document.body.classList.toggle("volume", turning);
@@ -517,9 +517,9 @@ let spun = 0;
 addEventListener("wheel", e => {
   e.preventDefault();
   const d = e.deltaX || e.deltaY, now = Date.now();
-  if (!d || now - spun < (page === "ai" ? 160 : 60)) return;
+  if (!d || now - spun < 60) return;
   spun = now;
-  if (page === "ai") act(d > 0 ? "next" : "prev"); else turn(d > 0);
+  turn(d > 0);
 }, { passive: false });
 function showBusy(now, app) {
   if (now === busy && app === busyApp) return;

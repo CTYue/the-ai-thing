@@ -11,8 +11,7 @@ enum Lock {
     }
 
     /// The Car Thing's clock is wrong, so it gets your local time and counts on from there.
-    static func clock(_ now: Date = Date(), zone: TimeZone = .current, locale: Locale = .current) -> Message {
-        let hours = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: locale) ?? "a"
-        return ["at": Int((now.timeIntervalSince1970 + Double(zone.secondsFromGMT(for: now))) * 1000), "h24": !hours.contains("a")]
+    static func clock(_ now: Date = Date(), zone: TimeZone = .current) -> Message {
+        ["at": Int((now.timeIntervalSince1970 + Double(zone.secondsFromGMT(for: now))) * 1000)]
     }
 }

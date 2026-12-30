@@ -22,7 +22,7 @@ New visual ideas are shown as an HTML page first, discussed, and built only afte
 | Moving weather behind the glass, with a forest for sun, night and fog | The wallpaper should match the weather outside |
 | The bar shows the song, the volume or the AI's state | One place to look. White is the song, yellow is volume or a question, blue over the song is AI at work |
 | The panel has two sides, the song and the AI apps | Both are needed while music plays. One long mixed panel had no room for titles |
-| The dial controls the side you see | Volume alone left no way to reach the AI apps |
+| The dial is always the Mac's volume | It moved between the AI apps on that side until 2026-12-30, but the user expects one volume dial everywhere. Apps are chosen by a tap |
 | The app row marks only what the Mac confirms | The marked app must always be the one that receives Yes |
 | A sign is one pane of glass with lit tube letters. Colored glass is the other style | The user first chose colored glass, then preferred the tubes. The pane does not bend the sky, because that halves the frame rate. The glow is blurred once and only fades |
 | A sign can end by itself | The user asked for it. The Mac sends the time left, not the time of day, because the device's clock is wrong. The device counts down alone, so it also works while the Mac sleeps |
@@ -31,7 +31,7 @@ New visual ideas are shown as an HTML page first, discussed, and built only afte
 | Updates start with a click | Over Bluetooth a whole program takes 15 to 30 minutes and slows the buttons (16 on 2026-12-30) |
 | Over your own picture the glass is frosted | Chosen from three. Clear glass made words hard to read on busy photos |
 | Windows open by opening the running app again (`comeForward`) | macOS refuses `activate` from an app that has been in the background, and its windows then ignore clicks |
-| Locked Mac: grey glass keys without names, and only time, date and weather | The user picked "Grey glass", the closest to the normal look, and asked for no key names. Nothing private shows and no press works |
+| Locked Mac: grey glass keys without names, and only time, date and weather | The user picked "Grey glass", the closest to the normal look, and asked for no key names, and for AM or PM even when the Mac shows 24 hours. Nothing private shows and no press works |
 | Your own wallpaper is only in memory | The user asked that it does not persist. Removing it, or quitting the Mac app, brings the weather back |
 | Sign pictures are not kept | The user wants to choose one each time. Both sides delete a picture when its sign ends |
 | The small line names the day, never "tomorrow" | "Back tomorrow" would be wrong after midnight |
@@ -46,7 +46,7 @@ A question from the AI opens the AI side by itself. When it is answered, the son
 |---|---|---|
 | Top buttons 1 to 4 | keys `1` to `4` | Audio, Yes, No, Stop |
 | Dial press, hold | `Enter` | Under 250 ms sends, longer talks until released |
-| Dial turn | `wheel` | Volume in 4% steps, or the next AI app |
+| Dial turn | `wheel` | The Mac's volume in 4% steps, on both sides |
 | Back press, hold | `Escape` | Switches side, or after 800 ms sets Auto |
 | Fifth top button | `m` | Brightness, or after 2 seconds Nocturne |
 | Swipe | pointer events, 60 px | Switches side. Not from Audio, which acts on touch down |
@@ -84,7 +84,7 @@ Mac app (Swift)  <-- USB or Bluetooth, encrypted -->  the-ai-thing (Go)  <-- HTT
 Each message is JSON sealed with AES-256-GCM, at most 8 KB. USB is preferred when both links are up. Presses are never queued: a Yes pressed while disconnected must not arrive later. Counters and fresh random values per session stop replays.
 
 - Mac to device: `state` (with `sign` while one is up), `icon` (one picture), `pic` (a photo for a sign, in parts, held in `pictures/` only while its sign is up), `wall` (your own wallpaper, in parts, held only in memory while the state names it), `art` (a cover in parts of 5,000 bytes), `result` (answer to a press).
-- While the Mac is locked or asleep, `state` has `lock` (`at`, local time in milliseconds, and `h24`) and leaves out the song, apps and names. The page counts on from `at`, and stays locked without a link until a state comes without `lock`. The Mac also refuses every press while it is locked.
+- While the Mac is locked or asleep, `state` has `lock` (`at`, local time in milliseconds) and leaves out the song, apps and names. The page counts on from `at`, and stays locked without a link until a state comes without `lock`. The Mac also refuses every press while it is locked.
 - Device to Mac: `press` with an action, `unsign` with the number of the sign that was touched, `target` with a direction or an app id.
 - The page reads `/events` and posts to `/do/{action}` and `/pick/{app}`. The device announces a picture only once it has arrived.
 

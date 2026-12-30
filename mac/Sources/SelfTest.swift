@@ -140,9 +140,8 @@ func selfTest() -> Bool {
 
     check(!Lock.locked(["kCGSSessionOnConsoleKey": 1]) && Lock.locked(["kCGSSessionOnConsoleKey": 1, "CGSSessionScreenIsLocked": 1]), "tells a locked Mac apart")
     check(Lock.locked(["kCGSSessionOnConsoleKey": 0]) && Lock.locked(nil), "another user or no session counts as locked")
-    let tick = Lock.clock(Date(timeIntervalSince1970: 1000), zone: TimeZone(secondsFromGMT: -8 * 3600)!, locale: Locale(identifier: "en_US"))
-    check(tick["at"] as? Int == (1000 - 8 * 3600) * 1000 && tick["h24"] as? Bool == false, "sends your local time with AM and PM")
-    check(Lock.clock(locale: Locale(identifier: "de_DE"))["h24"] as? Bool == true, "sends a 24 hour clock where you use one")
+    let tick = Lock.clock(Date(timeIntervalSince1970: 1000), zone: TimeZone(secondsFromGMT: -8 * 3600)!)
+    check(tick["at"] as? Int == (1000 - 8 * 3600) * 1000, "sends your local time")
 
     for a in Config.standard.apps {
         check(Set(a.actions.keys).subtracting(["send"]) == ["audio", "yes", "no", "stop"], "\(a.id) has four keys")

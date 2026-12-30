@@ -21,7 +21,7 @@ The four keys always stay in place. The panel below them has two sides, and you 
 | What is playing | Your AI apps |
 |---|---|
 | ![The song side: cover, title, progress and media buttons](docs/screenshots/song.jpg) | ![The AI side after a swipe: a row of apps with Claude selected](docs/screenshots/apps.jpg) |
-| The dial changes the volume | The dial moves between the apps |
+| Tap to play, pause or skip | Tap an app to choose it |
 
 The keys work on both sides, so you can talk to your AI while a song plays:
 
@@ -169,8 +169,8 @@ If the menu says "connect it by USB once", your Car Thing has a version from bef
 | Dial quick press | Send the message you have drafted |
 | Dial hold | Talk while holding, stops when you let go |
 | Swipe left or right | Switch the bottom panel between what is playing and your AI apps. Start anywhere except on Audio |
-| Dial turn, song showing | Sound volume of your Mac |
-| Dial turn, AI apps showing | Move to another AI app, or tap one. Auto follows the front app |
+| Dial turn | Sound volume of your Mac, for every app and on both sides |
+| Tap an AI app | Choose it for the keys. Auto follows the front app |
 | Back (below the dial) | Switch between what is playing and your AI apps, like a swipe |
 | Back (hold 1 second) | Auto: follow the front app |
 | M (tap) | Change screen brightness |
@@ -247,7 +247,7 @@ For a picture that stays, `scripts/set-wallpaper photo.jpg` puts one on the Car 
 
 When your Mac is locked or asleep, the keys turn grey and lose their names, and the panel shows only the time, the date and the weather. Your song, your apps and "Answer me" are hidden, and the touch screen, keys and dial do nothing, so nobody else can use them. Unlock your Mac and everything comes back.
 
-The time follows your Mac: with AM or PM, or as a 24 hour clock. It keeps running while your Mac sleeps, but the weather stays as it was. Your own wallpaper and a sign stay up. M still changes the brightness, and holding it still opens Nocturne.
+The time always has AM or PM, even if your Mac shows 24 hours. It keeps running while your Mac sleeps, but the weather stays as it was. Your own wallpaper and a sign stay up. M still changes the brightness, and holding it still opens Nocturne.
 
 ## The progress bar
 

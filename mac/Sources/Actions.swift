@@ -7,7 +7,7 @@ struct Outcome { var ok: Bool; var text: String }
 final class Actor {
     var config: Config
     var asking: (() -> Set<String>)?
-    var locked: String?          // app id chosen with the dial; nil follows the front app
+    var locked: String?          // app id chosen by a tap; nil follows the front app
     let dryRun = ProcessInfo.processInfo.environment["AITHING_DRY_RUN"] != nil
     init(_ c: Config) { config = c }
 
