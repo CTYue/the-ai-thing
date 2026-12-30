@@ -126,7 +126,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case "upd": updater.got(m)
         case "press":
             guard let act = m["act"] as? String, let id = m["id"] as? NSNumber else { return }
-            if locked || Lock.on { l.send(["t": "result", "id": id, "ok": false, "msg": "Your Mac is locked"]); return }
+            if locked || Lock.on, !Lock.allows(act) { l.send(["t": "result", "id": id, "ok": false, "msg": "Your Mac is locked"]); return }
             pressed = Date()
             let began = Date(), name = actor.title()
             let o = act.hasPrefix("music_") ? music.perform(act) : actor.perform(act)
@@ -172,8 +172,8 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let sign = signs.now
         if let sign { m["sign"] = sign.message.merging(["style": signs.style]) { a, _ in a } }
         if locked {
-            // No song, app or name leaves the Mac now. The questions stay for the dot on a sign.
-            for k in ["media", "music", "vol"] { m[k] = nil }
+            // No song, app or name leaves the Mac now, only whether something plays. The questions stay for the dot on a sign.
+            m["media"] = nil
             m["name"] = "Mac locked"; m["listening"] = false; m["busy"] = ""
             m["asks"] = watcher.asking.isEmpty ? [] : ["locked"]
             m["lock"] = Lock.clock()

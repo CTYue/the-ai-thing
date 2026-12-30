@@ -245,7 +245,17 @@ For a picture that stays, `scripts/set-wallpaper photo.jpg` puts one on the Car 
 
 ## When your Mac is locked
 
-When your Mac is locked or asleep, the keys turn grey and lose their names, and the panel shows only the time, the date and the weather. Your song, your apps and "Answer me" are hidden, and the touch screen, keys and dial do nothing, so nobody else can use them. Unlock your Mac and everything comes back.
+When your Mac is locked or asleep, the keys turn grey and lose their names, and the panel shows only the time, the date and the weather. Your song's name, your apps and "Answer me" are hidden, and nobody can answer an AI or talk to it. Unlock your Mac and everything comes back.
+
+Music still works while your Mac is locked:
+
+| On The Ai Thing | What it does while locked |
+|---|---|
+| Buttons 1, 2 and 3 | Previous, play or pause, next. The keys show these symbols |
+| Dial turn | Sound volume of your Mac |
+| Dial press | Play or pause |
+
+Anyone near it can use these. They show only when your Mac has something to play, and nothing works while your Mac is asleep. For a second after you unlock, presses are ignored, so a press meant for the music never becomes a Yes.
 
 The time always has AM or PM, even if your Mac shows 24 hours. It keeps running while your Mac sleeps, but the weather stays as it was. Your own wallpaper and a sign stay up. M still changes the brightness, and holding it still opens Nocturne.
 

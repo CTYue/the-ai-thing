@@ -55,12 +55,21 @@ await step("sign: 40 days stays",async()=>{St({sign:{...brb,n:13,left:40*864e5}}
 const Lk=()=>out.push("   "+(document.body.classList.contains("locked")?"locked, ":"open, ")+$("clock").textContent+", "+$("date").textContent+", "+$("deg").textContent+" "+$("outside").textContent);
 const noon=Date.UTC(2026,8,30,12,58,0),lk={sky:"61° Rain",scene:"rain-night",lock:{at:noon}},gone=()=>src.onmessage({data:'{"t":"state","link":""}'});
 await step("locked: every key, the dial, Back and the media keys",async()=>{K("keydown","2");St(lk);K("keyup","2");Lk();L.length=0;for(const k of ["1","2","3","4","Enter","Escape"]){K("keydown",k);await W(900);K("keyup",k)}Wh(1);for(const k of ["yes","no","stop","m_play"])$(k).click();const p=t=>$("audio").dispatchEvent(new PointerEvent(t,{bubbles:true}));p("pointerdown");await W(80);p("pointerup")});
-await step("locked: M still works",async()=>{K("keydown","m");K("keyup","m")});
+await step("locked: dial both ways",async()=>{Wh(1);await W(70);Wh(-1)});
+const mu={...lk,music:"playing",vol:40};
+await step("locked with music: every key",async()=>{St(mu);for(const k of ["1","2","3","4"]){K("keydown",k);await W(80);K("keyup",k)}});
+await step("locked with music: dial press, hold and turn",async()=>{K("keydown","Enter");await W(900);K("keydown","Enter",{repeat:true});K("keyup","Enter");Wh(1);out.push("   "+$("t0").textContent+" "+getComputedStyle($("t0")).visibility+", names "+getComputedStyle($("t1")).visibility)});
+await step("locked with music: touch every key",async()=>{for(const k of ["audio","yes","no","stop"]){for(const t of ["pointerdown","pointerup"])$(k).dispatchEvent(new PointerEvent(t,{bubbles:true}));$(k).click()}});
+await step("locked with music: Back, swipe and hidden buttons",async()=>{const was=page;K("keydown","Escape");await W(900);K("keyup","Escape");$("face").click();$("apps").click();out.push("   side "+(page===was?"unchanged":"CHANGED"))});
+await step("locked with music: Mac asleep",async()=>{gone();for(const k of ["1","2","3","Enter"]){K("keydown",k);K("keyup",k)}Wh(1)});
+await step("locked with music: unlocked in the middle of a touch",async()=>{St(mu);$("yes").dispatchEvent(new PointerEvent("pointerdown",{bubbles:true}));St({});await W(1300);$("yes").dispatchEvent(new PointerEvent("pointerup",{bubbles:true}));$("yes").click()});
+await step("locked with music: pressed just as it unlocks",async()=>{St(mu);St({});K("keydown","2");K("keyup","2");K("keydown","Enter");K("keyup","Enter");$("yes").click()});
+St(lk);await step("locked: M still works",async()=>{K("keydown","m");K("keyup","m")});
 await step("locked: Mac asleep, clock goes on",async()=>{gone();await W(61000);Lk();K("keydown","2");K("keyup","2")});
 await step("locked: same message again later",async()=>{St(lk);Lk()});
 await step("locked: just after midnight, no weather",async()=>{St({lock:{at:Date.UTC(2026,8,30,0,5,0)}});Lk()});
 await step("locked: a sign on top, first touch",async()=>{St({...lk,sign:{...brb,n:14}});up();K("keydown","2");K("keyup","2");up();Lk()});await W(800);
-await step("unlocked: button 2 works again",async()=>{St({});Lk();K("keydown","2");K("keyup","2")});
+await step("unlocked: button 2 works again",async()=>{St({});Lk();await W(1100);K("keydown","2");K("keyup","2")});
 document.title="done";document.body.innerHTML="<pre>"+out.join("\\n")+"</pre>"})()</script>''',1)
 open(sys.argv[1]+'/shot/hold.html','w').write(s)
 P

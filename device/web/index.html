@@ -222,7 +222,7 @@ body.signed #keys,body.signed #bar,body.signed #time,body.signed footer{visibili
 #sign.pic #signpane::before,#sign.pic #signpane::after{display:none}
 #sign.pic #signpane:has(#signwords:empty){display:none}
 #signdot{position:absolute;right:20px;top:20px;width:24px;height:24px;border-radius:50%;background:#ffd60a;border:3px solid rgba(0,0,0,.45)}
-/* Your Mac is locked: grey keys without names, and only the time and the weather in the panel. */
+/* Your Mac is locked: grey keys without names, and only the time and the weather in the panel. With music the keys control it. */
 #locked{display:none;width:100%;justify-content:space-between;align-items:center;padding:0 14px;white-space:nowrap}
 #locked div{display:flex;flex-direction:column}
 #locked div:last-child{align-items:flex-end}
@@ -233,6 +233,10 @@ html:not([data-look=light]) #locked{text-shadow:0 1px 6px rgba(0,0,0,.45)}
 .locked #locked{display:flex}
 .locked footer>:not(#locked){display:none!important}
 .locked #bar,.locked #time{visibility:hidden}
+.locked.volume #bar,.locked.volume #t0{visibility:visible}
+#keys .k2,.locked.music #keys svg{display:none}
+.locked.music #keys .k2{display:block}
+.locked.music #keys #stop{opacity:.42}
 .locked.off button{opacity:1}
 .locked #keys b{opacity:0;transition:opacity .3s}
 .locked #keys .disc{transition:background-color .5s}
@@ -250,9 +254,9 @@ html:not([data-look=light]) #locked{text-shadow:0 1px 6px rgba(0,0,0,.45)}
 <div id="sign" hidden><img id="signpic" alt=""><div id="signpane"><div id="signwords"></div><div id="signfoot"><svg id="signicon" viewBox="0 0 24 24"><path/></svg><span id="signsub"></span></div></div><i id="signdot" hidden></i></div>
 <canvas id="sky"></canvas>
 <div id="keys">
-<button id="audio"><span><span class="disc"><svg viewBox="0 0 24 24"><rect class="solid" x="8.6" y="2.2" width="6.8" height="12.2" rx="3.4"/><path stroke-width="1.8" d="M5.4 11.2a6.6 6.6 0 0 0 13.2 0M12 17.8v3.4M8.8 21.2h6.4"/></svg><u id=lamp><i style="--k:.4"></i><i style="--k:.7"></i><i style="--k:.89"></i><i style="--k:.6"></i><i style="--k:.35"></i></u></span><b id=talk>Audio</b></span></button>
-<button id="yes"><span><span class="disc"><svg viewBox="0 0 24 24"><path d="M4.6 12.8l5 5L19.4 6.6"/></svg></span><b>Yes</b></span></button>
-<button id="no"><span><span class="disc"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></span><b>No</b></span></button>
+<button id="audio"><span><span class="disc"><svg class="k2" viewBox="0 0 24 24"><path class="solid" d="M12 5.2v13.6L3 12zM21 5.2v13.6L12 12z"/></svg><svg viewBox="0 0 24 24"><rect class="solid" x="8.6" y="2.2" width="6.8" height="12.2" rx="3.4"/><path stroke-width="1.8" d="M5.4 11.2a6.6 6.6 0 0 0 13.2 0M12 17.8v3.4M8.8 21.2h6.4"/></svg><u id=lamp><i style="--k:.4"></i><i style="--k:.7"></i><i style="--k:.89"></i><i style="--k:.6"></i><i style="--k:.35"></i></u></span><b id=talk>Audio</b></span></button>
+<button id="yes"><span><span class="disc"><svg class="k2" viewBox="0 0 24 24"><path class="solid" id="glyph2" d=""/></svg><svg viewBox="0 0 24 24"><path d="M4.6 12.8l5 5L19.4 6.6"/></svg></span><b>Yes</b></span></button>
+<button id="no"><span><span class="disc"><svg class="k2" viewBox="0 0 24 24"><path class="solid" d="M12 5.2v13.6L21 12zM3 5.2v13.6L12 12z"/></svg><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></span><b>No</b></span></button>
 <button id="stop"><span><span class="disc"><svg viewBox="0 0 24 24"><rect class="solid" x="5.4" y="5.4" width="13.2" height="13.2" rx="2.6"/></svg></span><b>Stop</b></span></button>
 </div>
 <div id="bar"><b></b><i></i></div>
@@ -274,7 +278,7 @@ makeLenses();
 Sign.start();
 const glyphs = { playing: "M6 4.500h4.200v15H6zM13.800 4.500H18v15h-4.200z", paused: "M7 4.200v15.600L20 12z",
   other: "M3 5.500v13L12.500 12zM14.500 5.500h2.600v13h-2.600zM19 5.500h2.600v13H19z" };   // like the play/pause key when we cannot tell
-function showSong(st) { $("glyph").setAttribute("d", glyphs[st] || glyphs.other); }
+function showSong(st) { for (const g of [$("glyph"), $("glyph2")]) g.setAttribute("d", glyphs[st] || glyphs.other); }
 showSong();
 async function music(what) {
   if (!linked) return say("Not connected to your Mac", true);
@@ -313,14 +317,14 @@ function showWeather(m) {
   const t = /^(\S+°) (.*)$/.exec(sky = m.sky || sky);
   if (t) { const e = document.createElement("em"), w = document.createElement("span"); e.textContent = t[1]; w.textContent = t[2]; $("say").replaceChildren(e, w); }
 }
-// Your Mac is locked: your song and apps are hidden and nothing you press goes anywhere. It stays so while the Mac sleeps.
-let locked = null;
+// Your Mac is locked: your song and apps are hidden, and only music and volume work. It stays so while the Mac sleeps.
+let locked = null, openedAt = 0, stale = false;
 try { locked = JSON.parse(localStorage.getItem("locked")); } catch (e) { console.error(e); }
 function lock(m) {
   if (!m.link) { if (locked) paintLock(); return; }   // asleep: no news, so it stays locked
   // The clock here is wrong, so it counts on from the Mac's. The same message can come twice, later.
   if (m.lock) locked = { at: m.lock.at, ahead: locked && locked.at === m.lock.at ? locked.ahead : m.lock.at - Date.now(), sky: m.sky || "", scene: m.scene || "" };
-  else locked = null;
+  else { if (locked) openedAt = Date.now(); locked = null; }
   if (locked) localStorage.setItem("locked", JSON.stringify(locked)); else localStorage.removeItem("locked");
   paintLock();
 }
@@ -346,10 +350,26 @@ function paintLock() {
 setInterval(() => { if (locked) paintLock(); }, 1000);
 // M still works: it changes the brightness here and opens Nocturne, without your Mac.
 for (const t of ["pointerdown", "pointermove", "pointerup", "click", "wheel", "keydown", "keyup"]) addEventListener(t, e => {
-  if (!locked || (e.key || "").toLowerCase() === "m") return;
+  if ((e.key || "").toLowerCase() === "m") return;
+  // A press meant for the music must never become a Yes because the Mac was unlocked at that moment.
+  const late = !locked && Date.now() - openedAt < 1000 && t !== "wheel";
+  if (t === "pointerdown") stale = !!locked || late;
+  if (!locked && !late && !(t === "click" && stale)) return;
   e.stopImmediatePropagation();
   if (e.cancelable) e.preventDefault();
+  if (locked) lockedPress(t, e);
 }, { capture: true, passive: false });
+const tunes = { audio: "prev", yes: "play", no: "next" };
+function lockedPress(t, e) {
+  if (t === "wheel") return linked && spin(e);
+  if (t === "pointerup" || t === "keyup") return document.querySelectorAll("button.down").forEach(b => b.classList.remove("down"));
+  if (e.repeat || !document.body.classList.contains("music")) return;
+  if (t === "keydown" && e.key === "Enter") return music("play");
+  const b = t === "keydown" ? $(e.key.length === 1 && keys["1234".indexOf(e.key)]) : e.target.closest && e.target.closest("#keys button");
+  if (!b || !tunes[b.id]) return;
+  if (t !== "click") b.classList.add("down");
+  if (t === "keydown" || t === "click") music(tunes[b.id]);
+}
 let status = $("how").textContent, message = "", bad = false, who = "No Mac";
 let media = null, mediaAt = 0, vol = -1, volUntil = 0;
 let page = localStorage.getItem("page") === "ai" ? "ai" : "song", before = "";
@@ -514,13 +534,13 @@ addEventListener("keyup", e => {
   if (e.key.toLowerCase() === "m" && hold) { clearTimeout(hold); hold = 0; act("brightness"); }
 });
 let spun = 0;
-addEventListener("wheel", e => {
-  e.preventDefault();
+function spin(e) {
   const d = e.deltaX || e.deltaY, now = Date.now();
   if (!d || now - spun < 60) return;
   spun = now;
   turn(d > 0);
-}, { passive: false });
+}
+addEventListener("wheel", e => { e.preventDefault(); spin(e); }, { passive: false });
 function showBusy(now, app) {
   if (now === busy && app === busyApp) return;
   const finished = busy === "working" && !now && app === busyApp && linked;
@@ -560,6 +580,7 @@ src.onmessage = e => {
   showWeather(m);
   if (linked || !locked) showWall(linked && m.wall || "");
   showSong(linked && m.music);
+  document.body.classList.toggle("music", !!(linked && m.lock && m.music));
   showBusy(linked ? (asks ? "needs" : m.busy || "") : "", m.app || m.name);
   const face = $("face");
   face.hidden = !(linked && m.icon);

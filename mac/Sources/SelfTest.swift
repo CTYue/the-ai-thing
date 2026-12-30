@@ -140,6 +140,8 @@ func selfTest() -> Bool {
 
     check(!Lock.locked(["kCGSSessionOnConsoleKey": 1]) && Lock.locked(["kCGSSessionOnConsoleKey": 1, "CGSSessionScreenIsLocked": 1]), "tells a locked Mac apart")
     check(Lock.locked(["kCGSSessionOnConsoleKey": 0]) && Lock.locked(nil), "another user or no session counts as locked")
+    check(["music_play", "music_next", "music_prev", "music_up", "music_down"].allSatisfy(Lock.allows), "music and volume work while locked")
+    check(!["audio", "audio_end", "yes", "no", "stop", "send"].contains(where: Lock.allows), "AI keys never work while locked")
     let tick = Lock.clock(Date(timeIntervalSince1970: 1000), zone: TimeZone(secondsFromGMT: -8 * 3600)!)
     check(tick["at"] as? Int == (1000 - 8 * 3600) * 1000, "sends your local time")
 
