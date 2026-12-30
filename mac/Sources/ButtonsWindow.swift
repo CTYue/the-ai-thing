@@ -8,13 +8,32 @@ final class ButtonsModel: ObservableObject {
     @Published var problem = ""
     @Published var panel: PanelState?
     let apps: [AIApp]
-    let title: (AIApp) -> String
+    /// The name being typed for your assistant, by app. Saved with Return, Done, or when you leave the app or window.
+    @Published var typed: [String: String] = [:]
+    private let saved: (AIApp) -> String?
+    private let rename: (AIApp, String) -> Void
     private let changed: () -> Void
 
-    init(base: Config, choices: Choices, title: @escaping (AIApp) -> String, changed: @escaping () -> Void) {
+    init(base: Config, choices: Choices, name: @escaping (AIApp) -> String?, rename: @escaping (AIApp, String) -> Void, changed: @escaping () -> Void) {
         apps = base.apps.filter { a in a.bundleIds.contains { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil } }
-        self.choices = choices; self.title = title; self.changed = changed
+        self.choices = choices; saved = name; self.rename = rename; self.changed = changed
         app = apps.first?.id ?? ""
+    }
+
+    /// Only an assistant with a face of its own can have a name of its own.
+    static func hasName(_ a: AIApp) -> Bool { a.icon != nil }
+    static func clean(_ s: String) -> String {
+        String(s.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(24)).trimmingCharacters(in: .whitespaces)
+    }
+
+    func name(_ a: AIApp) -> String { typed[a.id] ?? saved(a) ?? "" }
+    func title(_ a: AIApp) -> String { let n = Self.clean(name(a)); return n.isEmpty ? a.name : n }
+
+    func saveNames() {
+        let new = apps.filter { a in typed[a.id].map { Self.clean($0) != saved(a) ?? "" } ?? false }
+        for a in new { rename(a, Self.clean(typed[a.id] ?? "")) }
+        typed = [:]
+        if !new.isEmpty { changed() }
     }
 
     func update(_ f: (inout Choices) -> Void) {
@@ -84,13 +103,14 @@ struct ButtonsView: View {
             Divider()
             if let a = m.apps.first(where: { $0.id == m.app }) { pane(a) } else { Text("No AI apps found on this Mac").frame(maxWidth: .infinity) }
         }
-        .frame(width: 800, height: 470)
+        .frame(width: 800, height: m.apps.contains(where: ButtonsModel.hasName) ? 550 : 470)
+        .onDisappear { m.saveNames() }
         .sheet(item: $m.panel) { EditPanel(m: m, s: $0) }
     }
 
     private func side(_ a: AIApp) -> some View {
         let on = m.app == a.id, hidden = m.choices.apps[a.id]?.hidden == true
-        return Button { m.app = a.id } label: {
+        return Button { m.saveNames(); m.app = a.id } label: {
             HStack(spacing: 10) {
                 Image(nsImage: m.picture(a)).resizable().scaledToFill().frame(width: 24, height: 24).clipShape(RoundedRectangle(cornerRadius: 6))
                 Text(m.title(a))
@@ -111,6 +131,7 @@ struct ButtonsView: View {
                 Spacer()
                 Toggle("Show on the AI Thing", isOn: Binding(get: { shown }, set: { on in m.update { $0.hide(!on, app: a.id) } })).toggleStyle(.switch)
             }
+            if ButtonsModel.hasName(a) { nameRow(a).opacity(shown ? 1 : 0.45).disabled(!shown) }
             VStack(spacing: 0) {
                 ForEach(KeyLook.all, id: \.act) { k in
                     if k.act != "audio" { Divider() }
@@ -127,9 +148,34 @@ struct ButtonsView: View {
             HStack {
                 Button("Restore Original Buttons") { m.update { $0.apps[a.id] = nil } }.disabled(m.choices.apps[a.id] == nil)
                 Spacer()
-                Button("Done", action: done).keyboardShortcut(.defaultAction)
+                Button("Done") { m.saveNames(); done() }.keyboardShortcut(.defaultAction)
             }
         }.padding(22)
+    }
+
+    /// The name, next to how it will look on the Car Thing.
+    private func nameRow(_ a: AIApp) -> some View {
+        HStack(spacing: 14) {
+            VStack(spacing: 5) {
+                Image(nsImage: a.icon.flatMap(Icon.load).flatMap { NSImage(data: $0.jpeg) } ?? m.picture(a))
+                    .resizable().scaledToFill().frame(width: 42, height: 42).clipShape(Circle())
+                Text(m.title(a)).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white).lineLimit(1).padding(.horizontal, 6)
+            }
+            .frame(width: 96, height: 78)
+            .background(LinearGradient(colors: [Color(red: 0.19, green: 0.31, blue: 0.43), Color(red: 0.11, green: 0.23, blue: 0.2)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                        in: RoundedRectangle(cornerRadius: 14))
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Name on the AI Thing").font(.headline)
+                Text("The picture comes from \(a.name) and follows its changes").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            TextField(a.name, text: Binding(get: { m.name(a) }, set: { m.typed[a.id] = $0 }))
+                .textFieldStyle(.roundedBorder).frame(width: 160).accessibilityLabel("Name on the AI Thing").onSubmit { m.saveNames() }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.primary.opacity(0.1)))
     }
 
     private func row(_ k: KeyLook, _ a: AIApp) -> some View {
@@ -301,10 +347,28 @@ final class ButtonsWindow {
             w.title = "Edit Buttons"
             w.styleMask = [.titled, .closable, .miniaturizable]
             w.isReleasedWhenClosed = false
-            w.center()
             window = w
         }
         NSApp.activate(ignoringOtherApps: true)
-        window?.makeKeyAndOrderFront(nil)
+        window?.showInMiddle()
+    }
+}
+
+extension NSWindow {
+    /// In the middle of the screen you are looking at. SwiftUI only settles on a size while it lays out,
+    /// so centering before that leaves the window off to one side.
+    func showInMiddle() {
+        let fresh = !isVisible
+        if fresh { middle() }
+        makeKeyAndOrderFront(nil)
+        if fresh { DispatchQueue.main.async { [weak self] in self?.middle() } }
+    }
+
+    func middle() {
+        contentView?.layoutSubtreeIfNeeded()
+        if let fit = contentViewController?.view.fittingSize, fit.width > 0, fit.height > 0 { setContentSize(fit) }
+        let mouse = NSEvent.mouseLocation
+        guard let s = (NSScreen.screens.first { $0.frame.contains(mouse) } ?? .main)?.visibleFrame else { return center() }
+        setFrameOrigin(NSPoint(x: s.midX - frame.width / 2, y: max(s.minY, s.midY - frame.height / 2)))
     }
 }

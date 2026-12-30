@@ -38,7 +38,10 @@ var objects = map[dbus.ObjectPath]propMap{
 }
 
 var advert = propMap{ifAdv: {"Type": dbus.MakeVariant("peripheral"),
-	"ServiceUUIDs": dbus.MakeVariant([]string{svcUUID}), "LocalName": dbus.MakeVariant("The Ai Thing")}}
+	"ServiceUUIDs": dbus.MakeVariant([]string{svcUUID}), "LocalName": dbus.MakeVariant("The Ai Thing"),
+	// In milliseconds. BlueZ's own 1280 is so rare that a Mac, which listens only in short moments,
+	// needed up to 2 minutes to connect.
+	"MinInterval": dbus.MakeVariant(uint32(150)), "MaxInterval": dbus.MakeVariant(uint32(160))}}
 
 type manager struct{}
 

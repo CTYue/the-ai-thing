@@ -76,6 +76,13 @@ func selfTest() -> Bool {
     check(Waiting.at(odd) == .nothing && Waiting.at(odd, .claude) == .box, "knows Claude Code's box when its bottom line is new")
     check(Waiting.at("❯ old message\n⏺ Pick a theme", .claude) == .nothing && Waiting.at(ask, .claude) == .nothing, "an earlier message is not the box")
     let long = "\(line)\n❯\(nb)I know this\n  is long\n\(line)\n  ⏵⏵ auto mode on"
+    for t in ["3. A row with a preview", "1. Yes, build it\n  2. and test it"] {
+        let mine = "⏺ Which one?\n\(line)\n❯\(nb)\(t)\n\(line)\n  ⏵⏵ auto mode on · 1 shell"
+        check(!Waiting.choosing(mine) && Waiting.at(mine, .claude) == .box && Waiting.at(mine) == .box && Watcher.judge(screen: mine, app: term) == .idle, "a message starting with a number is not a question: \(t)")
+    }
+    for q in ["\(line)\n Bash command\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\(line)", "\(line)\n Pick one\n   1. Yes\n ❯ 2. No\n\(line)\n Esc to cancel"] {
+        check(Waiting.choosing(q) && Waiting.at(q, .claude) == .nothing, "a real question between two lines still is one")
+    }
     check(Waiting.draft(long) == "Iknowthisislong" && Waiting.draft(empty) == "", "reads every line of a message")
     check(Waiting.added("Iknow", "Iknowno") == 2 && Waiting.added("Iknow", "Ino" + "know") == 2 && Waiting.added("", "hi") == 2 && Waiting.added("ab", "ab") == 0, "finds the words that were added")
     check(Waiting.added("Trythis", "hello") == nil && Waiting.added("hello", "hell") == nil, "sees when the old text is gone")
@@ -87,6 +94,19 @@ func selfTest() -> Bool {
                        ["t": "ping"], ["t": "result", "id": 1], ["t": "result", "id": 2], ["t": "state", "v": 2], ["t": "ping"]] { box.add(m) }
     var order: [String] = []
     while let m = box.next() { order.append((m["t"] as! String) + ((m["v"] ?? m["id"] ?? m["key"]).map { "\($0)" } ?? "")) }
+    let lucy = AIApp(id: "m", name: "Muse", bundleIds: ["com.apple.finder"], icon: "/none", actions: [:])
+    var called: String? = "Old", times = 0
+    let bm = ButtonsModel(base: Config(apps: [lucy]), choices: Choices(), name: { _ in called }, rename: { _, n in called = n.isEmpty ? nil : n }) { times += 1 }
+    check(bm.name(lucy) == "Old" && bm.title(lucy) == "Old", "starts with the name you have")
+    bm.typed["m"] = "  Luna \n"
+    check(bm.title(lucy) == "Luna" && called == "Old", "shows the name while you type, saves it later")
+    bm.saveNames(); bm.saveNames()
+    check(called == "Luna" && times == 1, "saves a new name once, without extra spaces")
+    bm.typed["m"] = " "; bm.saveNames()
+    check(called == nil && bm.title(lucy) == "Muse", "an empty name shows Muse again")
+    bm.typed["m"] = String(repeating: "x", count: 99)
+    check(bm.title(lucy).count == 24, "keeps a name short enough for the Car Thing")
+    check(Config.standard.apps.filter(ButtonsModel.hasName).map(\.id) == ["muse"], "only Muse has a name field")
     let part = { (k: String, n: Int) in Package.Part(kind: k, data: Data(repeating: 7, count: n), sha: k) }
     let pack = Package(info: .init(code: "c2", web: "w2"), app: part("app", 10_000), web: part("web", 5_000))
     check(pack.needed(code: "c1", web: "w2")?.kind == "app" && pack.needed(code: "c2", web: "w1")?.kind == "web" && pack.needed(code: "c2", web: "w2") == nil, "sends the smallest update")

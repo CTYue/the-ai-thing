@@ -249,11 +249,9 @@ Apple's Terminal does not allow Accessibility, so The Ai Thing reads its text th
 
 ## Your Muse assistant
 
-When Muse is active, the Car Thing shows your assistant's face, taken from the picture Muse saves on this Mac. To show their name too:
+When Muse is active, the Car Thing shows your assistant's face, taken from the picture Muse saves on this Mac. To show their name too, choose **Edit Buttons** in the Mac menu, pick Muse and type it under **Name on the AI Thing**. Leave it empty to show "Muse".
 
-```
-defaults write local.aikeys.mac assistant.muse "Name"
-```
+Muse does not officially share this picture. If an update moves it, the Car Thing shows the Muse icon instead.
 
 ## Known limits
 

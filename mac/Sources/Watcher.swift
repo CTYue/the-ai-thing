@@ -21,7 +21,7 @@ final class Watcher {
 
     static func judge(screen: String, app: AIApp) -> Busy {
         let t = Match.tail(screen)
-        if (app.actions["yes"] ?? []).contains(where: { r in r.when.map { Match.regex($0, t) } ?? false }) { return .needs }
+        if !Waiting.numbered(screen), (app.actions["yes"] ?? []).contains(where: { r in r.when.map { Match.regex($0, t) } ?? false }) { return .needs }
         return Match.regex("(?i)esc to interrupt", t) ? .working : .idle
     }
 

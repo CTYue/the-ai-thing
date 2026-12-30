@@ -332,3 +332,19 @@ func TestUpdateKeepsOutWhatDoesNotBelong(t *testing.T) {
 		}
 	}
 }
+
+func TestKeepRemovesOnlyWhatIsOld(t *testing.T) {
+	root, _ := fs.Sub(web, "web")
+	u := &updater{quit: func() {}}
+	u.open(t.TempDir(), root)
+	for _, base := range []string{code, "older"} {
+		os.MkdirAll(u.path("web"), 0o755)
+		os.WriteFile(u.path("web/.base"), []byte(base), 0o644)
+		os.WriteFile(u.path("trying"), nil, 0o644)
+		u.keep()
+		_, web := os.Stat(u.path("web"))
+		if _, err := os.Stat(u.path("trying")); err == nil || (web == nil) != (base == code) {
+			t.Fatalf("base %s: web %v, trying %v", base, web, err)
+		}
+	}
+}

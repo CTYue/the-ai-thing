@@ -288,6 +288,10 @@ func syncDir(d string) {
 
 // keep ends the trial: the new version works, so the old one can go.
 func (u *updater) keep() {
+	// Screen files of the program before.
+	if b, err := os.ReadFile(u.path("web/.base")); err == nil && string(b) != code {
+		os.RemoveAll(u.path("web"))
+	}
 	for _, n := range []string{"trying", program + ".old", program + ".new", "web.old", "web.new", "update"} {
 		if err := os.RemoveAll(u.path(n)); err != nil {
 			log.Printf("update: %v", err)

@@ -150,7 +150,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let sign = signs.now
         if let sign { m["sign"] = sign.message.merging(["style": signs.style]) { a, _ in a } }
         let app = actor.target()
-        // Your assistant's own name, e.g. defaults write local.aikeys.mac assistant.muse Name
+        // Your assistant's own name, from the Edit Buttons window.
         if let app, let who = assistant(app) {
             m["name"] = who
             m["app"] = app.name
@@ -335,7 +335,9 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func edit() {
         do {
             let base = try Config.original(), mine = try Choices.load()
-            buttons.show(ButtonsModel(base: base, choices: mine, title: { [weak self] in self?.assistant($0) ?? $0.name }) { [weak self] in self?.reload() })
+            buttons.show(ButtonsModel(base: base, choices: mine, name: { [weak self] in self?.assistant($0) }, rename: { a, n in
+                n.isEmpty ? UserDefaults.standard.removeObject(forKey: "assistant.\(a.id)") : UserDefaults.standard.set(n, forKey: "assistant.\(a.id)")
+            }) { [weak self] in self?.reload() })
         } catch { last = "Your button settings have a mistake"; log("\(error)") }
     }
     private func reload() {

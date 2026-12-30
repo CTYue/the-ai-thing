@@ -108,6 +108,7 @@ Each message is JSON sealed with AES-256-GCM, at most 8 KB. USB is preferred whe
 - macOS may leave out windows on other desktops, so The Ai Thing keeps the ones it has seen. This is a precaution and not proven.
 - Run `--inspect` with `open -W -n --stdout FILE "/Applications/The AiThing.app" --args --inspect`. Started straight from a terminal it lacks Accessibility and wrongly reports apps without windows.
 - The Mac icon (`mac/icon/`) is drawn in `icon.svg` and shows the device in front of the sunny forest, with a white play button as its dial. `AppIcon.icns` leaves out the 16 and 32 pixel pictures: macOS 27 put those on a gray plate, and shrinks the large one cleanly.
+- BlueZ announces the Car Thing only every 1.28 seconds by default. A Mac listens in short moments, so connecting took anything up to 2 minutes, and longer than the app waited. It now announces itself every 150 ms.
 - The device's clock is wrong, so the page uses time differences, never the Mac's time of day.
 
 - **macOS 27.3 allows apps one by one.** `AXIsProcessTrusted` is true once any app is allowed, and keys posted without a destination are silently dropped. Ask with `kAXTrustedCheckOptionTargetBundleIdentifier` for each app, and send keys with `postToPid`.
@@ -131,7 +132,7 @@ Each message is JSON sealed with AES-256-GCM, at most 8 KB. USB is preferred whe
 
 ## Not proven yet
 
-- An update on a real Car Thing, over Bluetooth or USB.
+- A whole program sent over Bluetooth, about half an hour. On 2026-12-29 a screen update went over Bluetooth in 75 seconds and was in use 45 seconds later.
 - No deleting a message or a recording in ChatGPT, Claude and Muse. In Claude Code both worked on 2026-12-29.
 - Signs chosen by hand from the Mac menu and the two sign windows. On 2026-12-29 the Car Thing showed a sign and a picture at 60 frames per second in the rain, one touch took each down, and a 57 KB picture took about 25 seconds over Bluetooth.
 - **One freeze.** The Car Thing froze 3 to 9 minutes after the first glass version was installed on 2026-12-29. The cause is unknown. Later runs of 20 and about 17 minutes were fine.

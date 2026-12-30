@@ -127,7 +127,15 @@ enum Waiting {
         return Match.regex(#"(?i)(\?|[(\[]yes/no[^)\]]*[)\]]\s*[?:]?)\s*\z"#, Match.tail(screen, lines: 1)) ? .question : .nothing
     }
 
-    static func choosing(_ screen: String) -> Bool { Match.regex(#"(?m)^[\s│|]*[❯›>]\s*\d\.\s"#, Match.tail(screen)) }
+    /// Your own message can start with a number too, like "3. The last one". It sits right between the box's two
+    /// long lines, while a choice always has its question or another choice above it.
+    static func numbered(_ screen: String) -> Bool {
+        let l = Match.tail(screen, lines: 40).components(separatedBy: "\n")
+        guard let i = l.lastIndex(where: isMark), i > 0, isRule(l[i - 1]), l[(i + 1)...].contains(where: isRule) else { return false }
+        return Match.regex(#"^[\s│|]*[❯›>]\s*\d\.\s"#, l[i])
+    }
+
+    static func choosing(_ screen: String) -> Bool { !numbered(screen) && Match.regex(#"(?m)^[\s│|]*[❯›>]\s*\d\.\s"#, Match.tail(screen)) }
 
     private static func isMark(_ l: String) -> Bool { Match.regex(#"^[\s│|]*[❯›>]"#, l) }
     private static func isRule(_ l: String) -> Bool { Match.regex(#"─{20,}"#, l) }

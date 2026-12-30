@@ -167,10 +167,9 @@ final class SignWindow {
         w.title = title
         w.styleMask = [.titled, .closable]
         w.isReleasedWhenClosed = false
-        w.center()
         window = w
         NSApp.activate(ignoringOtherApps: true)
-        w.makeKeyAndOrderFront(nil)
+        w.showInMiddle()
     }
     private func done(_ s: Sign?) { window?.close(); if let s { show(s) } }
 

@@ -122,6 +122,8 @@ final class Actor {
                 if Waiting.choosing(t) { return Outcome(ok: false, text: "Answer the question with Yes or No") }
                 return Waiting.at(t, program) == .box ? sendBox(t, app) : Outcome(ok: false, text: "The message box is not showing")
             }
+            // The rules below would take "1. Yes" in your own message for a choice.
+            if act == "yes" || act == "no", Waiting.numbered(t), let o = answer(act, app, ax) { return o }
         }
         if app.overlay != true { waitUntilReadable(ax, proc.processIdentifier, app) }
         for r in app.actions[act] ?? [] { if let o = run(r, app, ax) { return o } }
