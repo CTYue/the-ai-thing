@@ -16,11 +16,19 @@ Then I remembered the Car Thing I already had. It has a screen, a big dial and r
 
 ## What it looks like
 
-![The keys Audio, Yes, No and Stop above a panel showing the song that is playing](docs/screenshots/song.jpg)
+The four keys always stay in place. The panel below them has two sides, and you **swipe left or right** to switch: one side for your music, one for your AI apps. The two small dots show which side you are on.
 
-| Pick an AI app | It needs your answer | It is listening |
+| What is playing | Your AI apps |
+|---|---|
+| ![The song side: cover, title, progress and media buttons](docs/screenshots/song.jpg) | ![The AI side after a swipe: a row of apps with Claude selected](docs/screenshots/apps.jpg) |
+| The dial changes the volume | The dial moves between the apps |
+
+The keys work on both sides, so you can talk to your AI while a song plays:
+
+| It is listening | It is working | It needs your answer |
 |---|---|---|
-| ![A row of AI apps with Claude selected, at night](docs/screenshots/apps.jpg) | ![Muse is marked Answer me and the bar is yellow, in the rain](docs/screenshots/answer.jpg) | ![The Audio key says Listening and shows a waveform](docs/screenshots/listening.jpg) |
+| ![Audio says Listening and shows a waveform while a song plays](docs/screenshots/listening.jpg) | ![A blue light moves over the song's progress and the panel says Claude is working](docs/screenshots/working.jpg) | ![The AI side with Muse marked Answer me and a yellow bar](docs/screenshots/answer.jpg) |
+| The waveform follows your voice | A blue light moves along the bar | The AI side opens by itself, and the song returns after you answer |
 
 Leaving your desk? It can also [show a sign](#show-a-sign), or any picture you like:
 
