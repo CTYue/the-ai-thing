@@ -49,7 +49,7 @@ enum Words {
     }
 
     static func describe(_ rules: [Rule], terminal: Bool = false) -> String {
-        if terminal { return "Built in: reads what Terminal is asking, then answers it" }
+        if terminal { return "Built in: answers what Terminal is asking, or sends a yes or no to Claude Code" }
         guard let r = rules.first else { return "Does nothing" }
         if r.voice == true { return "Starts voice in Claude Code, or Mac dictation elsewhere" }
         if r.dictation == true { return "Starts Mac dictation in the message box" }
@@ -109,7 +109,7 @@ struct ButtonsView: View {
             HStack {
                 Text(m.title(a)).font(.title2.bold())
                 Spacer()
-                Toggle("Show on the Car Thing", isOn: Binding(get: { shown }, set: { on in m.update { $0.hide(!on, app: a.id) } })).toggleStyle(.switch)
+                Toggle("Show on the AI Thing", isOn: Binding(get: { shown }, set: { on in m.update { $0.hide(!on, app: a.id) } })).toggleStyle(.switch)
             }
             VStack(spacing: 0) {
                 ForEach(KeyLook.all, id: \.act) { k in

@@ -241,7 +241,7 @@ final class BluetoothLink: Link {
 
     func scan() {
         guard wanted, let c = central, c.state == .poweredOn, device == nil, !c.isScanning else { return }
-        log("bt: looking for the Car Thing")
+        log("bt: looking for the AI Thing")
         c.scanForPeripherals(withServices: [Self.service])
     }
 

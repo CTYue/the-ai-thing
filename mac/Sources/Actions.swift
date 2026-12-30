@@ -237,6 +237,7 @@ final class Actor {
             return AX.press(flat[i].0) ? Outcome(ok: true, text: r.say ?? "Clicked “\(flat[i].1)” in \(app.name)")
                 : Outcome(ok: false, text: "\(app.name) refused the click")
         }
+        if let word = r.answer { return answer(word, app, ax) }
         if r.voice == true { return claudeVoice() }
         if r.dictation == true { return dictate(ax, app.name) }
         if r.sendDraft == true || r.reply != nil {
@@ -324,6 +325,40 @@ final class Actor {
     func stopAudio() -> Outcome {
         if space.isDown { space.stop(); return Outcome(ok: true, text: "Stopped listening") }
         return stopDictation()
+    }
+
+    /// Types a word into a terminal. Return follows only if the box then holds that word and nothing else.
+    private func answer(_ word: String, _ app: AIApp, _ ax: AXUIElement) -> Outcome? {
+        if dictating != nil { stopDictation(); usleep(700_000) }
+        func read() -> String {
+            (screen != nil ? TerminalApp.text() : AX.element(ax, kAXFocusedUIElementAttribute).map { AX.text($0, kAXValueAttribute) }) ?? ""
+        }
+        func front() -> Bool { NSWorkspace.shared.frontmostApplication?.processIdentifier == pid }
+        let now = read()
+        switch Waiting.at(now) {
+        case .nothing:
+            return Waiting.choosing(now) ? nil : Outcome(ok: false, text: "Nothing in \(app.name) is waiting for “\(word)”")
+        case .question:
+            guard front() else { return nil }
+            Keys.type(word)
+            return Keys.send(["return"]) ? Outcome(ok: true, text: "Answered “\(word)” in \(app.name)") : nil
+        case .box:
+            guard front() else { return nil }
+            Keys.type(word)
+            let end = Date().addingTimeInterval(1.5)
+            while Date() < end {
+                usleep(120_000)
+                let t = read()
+                if Waiting.choosing(t) { return Outcome(ok: false, text: "A question just appeared. Read it, then press again") }
+                if Waiting.box(t) == word, front() {
+                    _ = Keys.send(["return"])
+                    return Outcome(ok: true, text: "Sent “\(word)” in \(app.name)")
+                }
+            }
+            // Something was already written there: take our word out again.
+            if front() { _ = Keys.send(Array(repeating: "delete", count: word.count)) }
+            return Outcome(ok: false, text: "There is a message in the box. Press the dial to send it")
+        }
     }
 
     private func claudeVoice() -> Outcome {

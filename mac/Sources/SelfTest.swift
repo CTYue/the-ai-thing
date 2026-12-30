@@ -53,6 +53,18 @@ func selfTest() -> Bool {
     mu.take(Data("{}".utf8))
     check(mu.message() == nil && mu.state == "", "clears when nothing plays")
 
+    let nb = "\u{a0}"
+    let empty = "✻ Dilly-dallying… (24s)\n\(line)\n❯\(nb)\n\(line)\n  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt"
+    check(Waiting.at(empty) == .box && Waiting.box(empty) == "", "Claude Code's empty box takes a word")
+    check(Waiting.box("\(line)\n❯\(nb)yes\n\(line)\n  ⏵⏵ auto mode on") == "yes", "sees the word it typed")
+    check(Waiting.box("❯ fix the bugyes\n\(line)") != "yes", "never sends your draft with it")
+    check(Waiting.box("> old message\n⏺ Done\n│ >     │\n  ? for shortcuts") == "", "reads the box, not an earlier message")
+    check(Waiting.at(ask) == .nothing && Waiting.at(ask + "? for shortcuts") == .nothing && Waiting.choosing("Proceed?\n  1. Yes\n❯ 2. Yes, and don't ask again"), "never types into a choice")
+    check(Waiting.at("~/code ❯ ") == .nothing && Waiting.at("me@mac ~ % ") == .nothing && Waiting.at("❯ ") == .nothing && Waiting.at("$ ls\nREADME.md\nme@mac ~ % ") == .nothing, "never types at a shell prompt")
+    check(Waiting.at("Continue connecting (yes/no/[fingerprint])? ") == .question && Waiting.at("Delete old files?") == .question, "answers a program's question")
+    check(Waiting.at("Password:") == .nothing, "never types into a password")
+    check(Watcher.judge(screen: idle, app: term) == .idle && Watcher.judge(screen: empty, app: term) == .working, "an empty box is not a question")
+
     var box = Outbox()
     for m: Message in [["t": "state", "v": 1], ["t": "icon", "key": "a"], ["t": "art", "key": "old"], ["t": "art", "key": "new"],
                        ["t": "ping"], ["t": "result", "id": 1], ["t": "result", "id": 2], ["t": "state", "v": 2], ["t": "ping"]] { box.add(m) }
@@ -81,7 +93,7 @@ func selfTest() -> Bool {
     let used = mine.applied(to: .standard), cl = used.apps.first { $0.id == "claude" }!
     check(cl.actions["yes"]!.count == 1 && cl.actions["yes"]![0].click == ["Ship it"], "your Yes can never approve for good or press keys blindly")
     check(cl.actions["stop"]!.isEmpty && cl.actions["no"]!.count == 2, "changes only the button you changed")
-    check(used.apps.first { $0.id == "terminal" }!.actions["yes"]!.allSatisfy { $0.when != nil }, "Terminal's Yes stays built in")
+    check(used.apps.first { $0.id == "terminal" }!.actions["yes"]!.allSatisfy { $0.when != nil || $0.answer == "yes" && $0.keys == nil }, "Terminal's Yes stays built in")
     check(!used.apps.contains { $0.id == "vscode" }, "a hidden app is left out")
     mine.set("yes", nil, app: "claude"); mine.set("stop", nil, app: "claude")
     check(mine.apps["claude"] == nil, "nothing is kept for an app back to its original buttons")

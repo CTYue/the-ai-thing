@@ -79,3 +79,26 @@ enum ClaudeCode {
         return v["enabled"] as? Bool == true && v["mode"] as? String != "tap"
     }
 }
+
+/// Finds out whether a terminal is waiting for words. At a shell prompt it is not: "yes" is a command there.
+enum Waiting {
+    case box        // the message box of Claude Code or Codex
+    case question   // a program that ended its last line with a question
+    case nothing
+
+    static func at(_ screen: String) -> Waiting {
+        let t = Match.tail(screen)
+        if choosing(t) { return .nothing }   // Return would accept the marked choice
+        if Match.regex(#"(?i)(\? for shortcuts|shift\+tab to cycle|context left)"#, t) { return box(t) == nil ? .nothing : .box }
+        return Match.regex(#"(?i)(\?|[(\[]yes/no[^)\]]*[)\]]\s*[?:]?)\s*\z"#, Match.tail(screen, lines: 1)) ? .question : .nothing
+    }
+
+    static func choosing(_ screen: String) -> Bool { Match.regex(#"(?m)^[\s│|]*[❯›>]\s*\d\.\s"#, Match.tail(screen)) }
+
+    /// What is written in the message box.
+    static func box(_ screen: String) -> String? {
+        guard let line = Match.tail(screen).split(separator: "\n").last(where: { Match.regex(#"^[\s│|]*[❯›>]"#, String($0)) }),
+              let mark = line.firstIndex(where: { "❯›>".contains($0) }) else { return nil }
+        return line[line.index(after: mark)...].trimmingCharacters(in: CharacterSet(charactersIn: "│|").union(.whitespaces))
+    }
+}

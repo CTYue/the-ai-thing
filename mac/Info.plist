@@ -10,9 +10,9 @@
 <key>CFBundleVersion</key><string>1</string>
 <key>LSMinimumSystemVersion</key><string>15.0</string>
 <key>LSUIElement</key><true/>
-<key>NSBluetoothAlwaysUsageDescription</key><string>Connects to your Car Thing when it is not plugged in.</string>
+<key>NSBluetoothAlwaysUsageDescription</key><string>Connects to the AI Thing when it is not plugged in.</string>
 <key>NSAppleEventsUsageDescription</key><string>Reads the question on screen in Terminal so YES and NO can answer it.</string>
-<key>NSLocationUsageDescription</key><string>Shows your local weather as the Car Thing's wallpaper. Only an approximate position is used.</string>
-<key>NSLocationWhenInUseUsageDescription</key><string>Shows your local weather as the Car Thing's wallpaper. Only an approximate position is used.</string>
-<key>NSLocalNetworkUsageDescription</key><string>Connects to your Car Thing over its USB cable.</string>
+<key>NSLocationUsageDescription</key><string>Shows your local weather as the AI Thing's wallpaper. Only an approximate position is used.</string>
+<key>NSLocationWhenInUseUsageDescription</key><string>Shows your local weather as the AI Thing's wallpaper. Only an approximate position is used.</string>
+<key>NSLocalNetworkUsageDescription</key><string>Connects to the AI Thing over its USB cable.</string>
 </dict></plist>

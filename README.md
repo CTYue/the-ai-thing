@@ -109,7 +109,7 @@ To use Bluetooth, plug the Car Thing into a charger instead of the Mac. It resta
 |---|---|
 | "Your Mac does not see the Car Thing over USB" | Use another cable or port, plug straight into the Mac, and wait a minute for it to start |
 | "This does not look like a Car Thing running Nocturne 4.1" | Install or update Nocturne first (step 1) |
-| The keys show, but the Mac app says "Looking for your Car Thing" | Allow Local Network and Bluetooth in System Settings > Privacy & Security, then run `scripts/install-device` again |
+| The keys show, but the Mac app says "Looking for the AI Thing" | Allow Local Network and Bluetooth in System Settings > Privacy & Security, then run `scripts/install-device` again |
 | Yes, No and Stop do nothing | Switch The AiThing off and on under Privacy & Security > Accessibility |
 | Audio does not start | Turn on Dictation, and click once in the AI app's message box |
 | The screen is frozen | Unplug the Car Thing and plug it back in |
@@ -153,9 +153,9 @@ open "/Applications/The AiThing.app"
 ## What each key does
 
 - **Audio** starts or stops macOS Dictation in the app. For Skydive it sends Control+Space, its default shortcut.
-- **YES** clicks a visible approval button such as "Allow once". With no button, it replies "Yes" if the message box is empty. It never sends a drafted message. In a terminal it only acts when it sees a yes/no prompt.
+- **YES** clicks a visible approval button such as "Allow once". With no button, it replies "Yes" if the message box is empty. It never sends a drafted message. In a terminal it answers a yes/no prompt. If there is none, it sends "yes" to Claude Code or Codex, or to a program whose last line is a question. It does nothing at a shell prompt, where `yes` is a command that never ends.
 - **Dial quick press** clicks the app's Send button, or presses Return, and says "Sent" only once the box has emptied. It never approves anything. It does nothing in code editors or Skydive.
-- **NO** clicks Deny or similar, or replies "No".
+- **NO** clicks Deny or similar, or replies "No". In a terminal it works like YES and sends "no".
 - **STOP** ends the recording if Audio is listening. Otherwise it clicks Stop, or sends Esc. In a terminal it sends Esc to Claude Code, or Ctrl+C to an ordinary command.
 
 YES never clicks "Always allow" or "Allow for this session". It only looks in the front window, except for Skydive, which floats above other apps. In code editors, keys only click buttons and never type.

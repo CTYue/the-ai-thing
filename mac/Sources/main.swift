@@ -206,7 +206,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             i.target = self
             i.state = on ? .on : .off
         }
-        info(problem ?? (active.map { "Connected over \($0.name == "usb" ? "USB" : "Bluetooth")" } ?? "Looking for your Car Thing"))
+        info(problem ?? (active.map { "Connected over \($0.name == "usb" ? "USB" : "Bluetooth")" } ?? "Looking for the AI Thing"))
         if let p = bt?.problem { info(p) }
         info(last)
         menu.addItem(.separator())

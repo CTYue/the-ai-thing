@@ -8,6 +8,7 @@ struct Rule: Codable {
     var dictation: Bool?    // Edit > Start Dictation
     var voice: Bool?        // hold Space for Claude Code's own voice input
     var reply: String?      // send this word if the text box is empty
+    var answer: String?     // type this word in a terminal, only where something is waiting for words
     var sendDraft: Bool?    // press Return if the text box has text
     var say: String?        // message shown on the Car Thing
 }
@@ -76,6 +77,7 @@ struct Config: Codable {
             "yes": [
                 Rule(when: #"(?m)^[\s│|]*[❯›>]\s*\d\.\s*Yes(?!.*(don.t ask|always|all ))"#, keys: ["return"], say: "Approved"),
                 Rule(when: #"(?i)(\(y/n\)|\[y/n\])\W*$"#, keys: ["y", "return"], say: "Answered y"),
+                Rule(answer: "yes"),
             ],
             // Never while a numbered choice is showing: there, Return would approve it.
             "send": [Rule(when: #"(?is)\A(?!.*[❯›>]\s*\d\.\s).*(\? for shortcuts|shift\+tab to cycle|context left)"#,
@@ -83,6 +85,7 @@ struct Config: Codable {
             "no": [
                 Rule(when: #"(?m)^[\s│|❯›>]*\d\.\s*(Yes|No)\b"#, keys: ["escape"], say: "Declined"),
                 Rule(when: #"(?i)(\(y/n\)|\[y/n\])\W*$"#, keys: ["n", "return"], say: "Answered n"),
+                Rule(answer: "no"),
             ],
             "stop": [Rule(when: #"(?i)esc to (interrupt|cancel)"#, keys: ["escape"], say: "Interrupted"),
                      // Not in an idle Claude Code or Codex, where a second Ctrl+C quits.
