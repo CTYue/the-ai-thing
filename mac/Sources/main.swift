@@ -38,8 +38,10 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         connect()
         let c = NSWorkspace.shared.notificationCenter
         c.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in self?.frontChanged() }
-        for n in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
-            c.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in self?.actor.forgetClosed(); self?.sendState() }
+        c.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] _ in self?.sendState() }
+        c.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { [weak self] n in
+            self?.actor.quit((n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier)
+            self?.sendState()
         }
         // Asleep counts as locked. Said before the Mac sleeps, because afterwards nothing can be sent.
         c.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in self?.asleep = true; self?.checkLock() }
@@ -136,7 +138,13 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             sendState()
         case "target":
             if locked || Lock.on { return }
-            if let id = m["app"] as? String { actor.pick(id) } else { actor.turn(m["dir"] as? Int ?? 0) }
+            if let id = m["app"] as? String {
+                actor.pick(id)
+                actor.show(id) { [weak self] why in
+                    self?.last = why
+                    l.send(["t": "result", "id": "pick", "ok": false, "msg": why])
+                }
+            } else { actor.turn(m["dir"] as? Int ?? 0) }
             sendState()
         case "unsign":
             signs.off((m["n"] as? NSNumber)?.intValue)
@@ -188,19 +196,22 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let person = app?.icon.flatMap(Icon.load)
         if person != nil { m["person"] = true }
-        let icon = person ?? (actor.watched().flatMap { NSRunningApplication(processIdentifier: $0.pid) } ?? NSWorkspace.shared.frontmostApplication).flatMap(Icon.app)
+        let closed = actor.closedTarget()
+        if closed != nil { m["shut"] = true }
+        let icon = person ?? closed.flatMap(actor.place).flatMap(Icon.app(at:)) ?? (actor.watched().flatMap { NSRunningApplication(processIdentifier: $0.pid) } ?? NSWorkspace.shared.frontmostApplication).flatMap(Icon.app)
         if let icon { m["icon"] = icon.key }
         // The row of AI apps to swipe to.
         var pictures = [icon]
         m["pick"] = actor.locked ?? "auto"
         m["target"] = app?.id ?? ""
         m["asks"] = watcher.asking.sorted()
-        m["apps"] = actor.open().map { a, p -> Message in
-            let face = a.icon.flatMap(Icon.load), i = face ?? Icon.app(p)
+        m["apps"] = actor.row().map { a, p -> Message in
+            let face = a.icon.flatMap(Icon.load), i = face ?? p.flatMap(Icon.app) ?? actor.place(a).flatMap(Icon.app(at:))
             pictures.append(i)
             var r: Message = ["id": a.id, "name": assistant(a) ?? a.name]
             if let i { r["icon"] = i.key }
             if face != nil { r["person"] = true }
+            if p == nil { r["shut"] = true }
             return r
         }
         l.send(m)
@@ -334,7 +345,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let i = m.addItem(withTitle: t, action: a, keyEquivalent: "")
             i.target = self; i.state = on ? .on : .off
         }
-        add("Moving Weather", #selector(removeWall), on: wall == nil)
+        add("Current Weather (Default)", #selector(removeWall), on: wall == nil)
         // An older program on the AI Thing would ignore the picture without a word.
         if updater.menu(over: active?.name).action == nil { add("Choose a Picture…", #selector(chooseWall), on: wall != nil) }
         else { add("Update the AI Thing to Use a Picture", nil) }
@@ -409,7 +420,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } catch { last = "Your button settings have a mistake"; log("\(error)") }
     }
     private func reload() {
-        do { actor.config = try Config.load(); actor.forgetClosed(); sendState() } catch { last = "Your button settings have a mistake"; log("\(error)") }
+        do { actor.config = try Config.load(); actor.forgetHidden(); sendState() } catch { last = "Your button settings have a mistake"; log("\(error)") }
     }
     @objc private func login() {
         do {

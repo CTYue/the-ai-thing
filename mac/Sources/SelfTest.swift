@@ -41,6 +41,12 @@ func selfTest() -> Bool {
     check(Watcher.judge(buttons: ["Stop", "Allow once", "Deny"], stop: Config.stop) == .needs, "a request beats working")
     check(Watcher.judge(buttons: ["Always allow", "Continue", "Send"], stop: Config.stop) == .idle, "ordinary buttons mean idle")
 
+    let all = Config.standard.apps, ids = { (open: Set<String>, has: Set<String>) in Actor.row(all, open: open, installed: { has.contains($0.id) }).map(\.id) }
+    check(ids(["chatgpt", "skydive"], ["claude", "terminal"]) == ["claude", "chatgpt", "skydive", "terminal"], "shows closed apps in their usual place")
+    check(ids(["terminal"], ["skydive"]) == ["terminal"], "a closed overlay is not offered")
+    let every = Set(all.map(\.id))
+    check(ids([], every).count == 7 && ids(["vscode"], every).contains("vscode") && ids(every, every).count == all.count, "closed apps never push out open ones")
+
     check(Music.send != nil, "macOS media control is there")
     check(Volume.next(0.98, up: true) == 1 && Volume.next(0.02, up: false) == 0, "volume stays between 0 and 100")
     let mu = Music()

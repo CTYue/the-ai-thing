@@ -24,6 +24,7 @@ New visual ideas are shown as an HTML page first, discussed, and built only afte
 | The panel has two sides, the song and the AI apps | Both are needed while music plays. One long mixed panel had no room for titles |
 | The dial is always the Mac's volume | It moved between the AI apps on that side until 2026-12-30, but the user expects one volume dial everywhere. Apps are chosen by a tap |
 | The app row marks only what the Mac confirms | The marked app must always be the one that receives Yes |
+| Closed apps are dimmed in the row, at most 7 apps in all | One tap opens an app or brings it to the front, which the user preferred to tapping and then pressing the dial. Open apps always have a place, and more than 7 would be hard to tap |
 | A sign is one pane of glass with lit tube letters. Colored glass is the other style | The user first chose colored glass, then preferred the tubes. The pane does not bend the sky, because that halves the frame rate. The glow is blurred once and only fades |
 | A sign can end by itself | The user asked for it. The Mac sends the time left, not the time of day, because the device's clock is wrong. The device counts down alone, so it also works while the Mac sleeps |
 | No also deletes | "No, not that" is what you mean. A recording takes one press, a written message two within 5 seconds, because it may be long. Stop keeps your words |
@@ -97,7 +98,7 @@ Each message is JSON sealed with AES-256-GCM, at most 8 KB. USB is preferred whe
 - Sending is a separate control, and "Sent" appears only after the message box has emptied.
 - In code editors, keys only click buttons and never type.
 - The touch that takes down a sign does nothing else, and touches in the next 0.7 seconds are ignored too.
-- When a chosen app closes, the target goes back to Auto.
+- When a chosen app closes, the target goes back to Auto. Only a tap on its icon opens an app. The keys and the dial never do.
 - Song titles, covers and voice loudness stay between the Mac and the Car Thing. Weather sends only a rounded location.
 
 ## Things learned the hard way

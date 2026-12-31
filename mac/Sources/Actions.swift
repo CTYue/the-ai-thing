@@ -50,13 +50,59 @@ final class Actor {
     /// The AI apps that are open, in the order the Car Thing shows them.
     func open() -> [(app: AIApp, process: NSRunningApplication)] { config.apps.compactMap { a in running(a).map { (a, $0) } } }
 
-    /// "auto" follows the front app. An app that has just closed is ignored.
-    func pick(_ id: String) {
-        if id == "auto" { locked = nil } else if open().contains(where: { $0.app.id == id }) { locked = id }
+    /// Where an app is on this Mac, if it is installed. Looked up again after half a minute.
+    private var places: [String: (url: URL?, at: Date)] = [:]
+    func place(_ a: AIApp) -> URL? {
+        if let p = places[a.id], Date().timeIntervalSince(p.at) < 30 { return p.url }
+        let u = a.bundleIds.lazy.compactMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }.first
+        places[a.id] = (u, Date())
+        return u
     }
 
-    /// Presses must not stay aimed at an app that is gone.
-    func forgetClosed() { if let l = locked, !open().contains(where: { $0.app.id == l }) { locked = nil } }
+    /// The row on the Car Thing: every open app, then closed ones while there is room, always in the same order.
+    /// An overlay such as Skydive is part of another app, so it cannot be opened by itself.
+    static func row(_ apps: [AIApp], open: Set<String>, installed: (AIApp) -> Bool, room: Int = 7) -> [AIApp] {
+        var left = room - apps.filter { open.contains($0.id) }.count
+        return apps.filter { a in
+            if open.contains(a.id) { return true }
+            guard left > 0, a.overlay != true, installed(a) else { return false }
+            left -= 1
+            return true
+        }
+    }
+    func row() -> [(app: AIApp, process: NSRunningApplication?)] {
+        let now = Dictionary(open().map { ($0.app.id, $0.process) }, uniquingKeysWith: { a, _ in a })
+        return Self.row(config.apps, open: Set(now.keys), installed: { place($0) != nil }).map { ($0, now[$0.id]) }
+    }
+
+    /// The chosen app, if it is not open or still opening.
+    func closedTarget() -> AIApp? { target().flatMap { running($0) == nil ? $0 : nil } }
+
+    /// "auto" follows the front app. A closed app can be chosen too, because the tap opens it.
+    func pick(_ id: String) {
+        if id == "auto" { locked = nil } else if row().contains(where: { $0.app.id == id }) { locked = id }
+    }
+
+    /// Presses must not stay aimed at an app that has just quit. One chosen while it was closed stays chosen.
+    func quit(_ bundle: String?) {
+        if let bundle, let a = target(), a.id == locked, a.bundleIds.contains(bundle), running(a) == nil { locked = nil }
+    }
+
+    /// An app hidden in Edit Buttons cannot stay chosen.
+    func forgetHidden() { if let l = locked, !config.apps.contains(where: { $0.id == l }) { locked = nil } }
+
+    /// A tap on an icon opens that app, or brings it to the front with a window if it is open already.
+    /// `failed` gets the reason, on the main thread.
+    func show(_ id: String, failed: @escaping (String) -> Void) {
+        guard !dryRun, let a = row().first(where: { $0.app.id == id }), a.app.overlay != true else { return }   // an overlay is always in front
+        guard let url = a.process?.bundleURL ?? place(a.app) else { return failed("\(a.app.name) is not on this Mac") }
+        let name = a.app.name
+        NSWorkspace.shared.openApplication(at: url, configuration: .init()) { _, e in
+            guard let e else { return }
+            log("could not open \(name): \(e.localizedDescription)")
+            DispatchQueue.main.async { failed("Your Mac could not open \(name)") }
+        }
+    }
 
     func turn(_ dir: Int) {
         if dir == 0 { locked = nil; return }
@@ -95,7 +141,7 @@ final class Actor {
         }
         if dryRun { return Outcome(ok: true, text: "\(act) in \(app.name)") }
         guard AXIsProcessTrusted() else { return Outcome(ok: false, text: "Allow The AiThing in Accessibility settings on your Mac") }
-        guard let proc = running(app) else { return Outcome(ok: false, text: "\(app.name) is not open") }
+        guard let proc = running(app) else { return Outcome(ok: false, text: "\(app.name) is not open. Tap its icon to open it") }
         guard AX.allowed(proc.bundleIdentifier, ask: true) else {
             log("  \(app.name): macOS has not allowed The AiThing to control it, asking")
             return Outcome(ok: false, text: "Allow The AiThing to control \(app.name) on your Mac, then press again")

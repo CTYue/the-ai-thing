@@ -93,6 +93,8 @@ html{touch-action:none}
 #apps svg{clip-path:none;fill:none;stroke:#fff;stroke-width:1.5;stroke-linejoin:round}
 #apps img.p{width:68px;height:68px;margin:3px;border-radius:50%;clip-path:none}
 #apps span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#apps button.shut img{opacity:.45;filter:grayscale(.7)}   /* not open: a tap opens it */
+#apps button.shut span{opacity:.75}
 [data-look=glass] #apps{text-shadow:0 1px 5px rgba(0,0,0,.5)}
 .ai #apps{display:flex}
 .ai #who,.ai #say,.ai #tunes{display:none}
@@ -430,6 +432,7 @@ function showApps(m) {
     else b.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 5.500h14v9.500H5zM3 18h18"/></svg>';
     s.textContent = ask ? "Answer me" : a.name;
     b.className = ask ? "ask" : a.id === (m.pick || "auto") ? "on" : a.id === m.target ? "now" : "";
+    if (a.shut) b.classList.add("shut");
     b.dataset.app = a.id;
     b.append(s);
     return b;
@@ -438,7 +441,10 @@ function showApps(m) {
 $("apps").onclick = async e => {
   const b = e.target.closest("button");
   if (!b) return;
-  try { if (!(await (await fetch("/pick/" + b.dataset.app, { method: "POST" })).json()).ok) say("Not connected to your Mac", true); }
+  try {
+    if (!(await (await fetch("/pick/" + b.dataset.app, { method: "POST" })).json()).ok) say("Not connected to your Mac", true);
+    else if (b.classList.contains("shut")) say("Opening " + b.textContent);
+  }
   catch (x) { console.error(x); say("The Ai Thing is restarting", true); }
 };
 // A touched button must not stay selected: the browser would outline it at the next physical press.
@@ -556,6 +562,7 @@ src.onmessage = e => {
   if (m.t === "level") { $("audio").style.setProperty("--v", $("audio").classList.contains("on") ? m.v : 0); return; }
   if (m.t === "result") {
     if (musicIds.delete(m.id)) { if (!m.ok) say(m.msg, true); return; }
+    if (m.id === "pick") return say(m.msg, true);   // the app you tapped did not open
     if (m.id === waiting) { waiting = 0; say(m.msg, !m.ok); }
     return;
   }
@@ -587,7 +594,7 @@ src.onmessage = e => {
   face.classList.toggle("round", !!m.person);
   if (!face.hidden && face.dataset.k !== m.icon) { face.dataset.k = m.icon; $("badge").src = face.src = "/icon/" + m.icon; }
   $("badge").hidden = face.hidden;
-  status = linked ? m.busy === "needs" ? "Needs your answer" : (m.app ? m.app + ", " : "") + (m.link === "usb" ? "USB" : "Bluetooth") + ({ working: ", working" }[m.busy] || (m.auto ? ", follows front app" : ", locked"))
+  status = linked ? m.busy === "needs" ? "Needs your answer" : m.shut ? "Not open" : (m.app ? m.app + ", " : "") + (m.link === "usb" ? "USB" : "Bluetooth") + ({ working: ", working" }[m.busy] || (m.auto ? ", follows front app" : ", locked"))
     : "Open The AiThing on your Mac";
   draw();
 };

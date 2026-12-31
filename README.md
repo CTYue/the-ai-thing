@@ -170,7 +170,7 @@ If the menu says "connect it by USB once", your Car Thing has a version from bef
 | Dial hold | Talk while holding, stops when you let go |
 | Swipe left or right | Switch the bottom panel between what is playing and your AI apps. Start anywhere except on Audio |
 | Dial turn | Sound volume of your Mac, for every app and on both sides |
-| Tap an AI app | Choose it for the keys. Auto follows the front app |
+| Tap an AI app | Open it, or bring it to the front, and choose it for the keys. Dimmed apps are not open yet. Auto follows the front app |
 | Back (below the dial) | Switch between what is playing and your AI apps, like a swipe |
 | Back (hold 1 second) | Auto: follow the front app |
 | M (tap) | Change screen brightness |
