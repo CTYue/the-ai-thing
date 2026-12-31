@@ -215,6 +215,12 @@ This needs no login or permission. It uses Apple's private MediaRemote framework
 
 Click The AiThing icon in the Mac menu bar and choose **Screen Design**: Glass, Light, Circles or Lock Screen. The Car Thing changes at once.
 
+| Light | Circles | Lock Screen |
+|---|---|---|
+| ![White cards with dark text on a sunny sky](docs/screenshots/look-light.jpg) | ![Four round keys over a starry night with a moon](docs/screenshots/look-circles.jpg) | ![Slim keys on top, a large temperature on the right and Claude below](docs/screenshots/look-lock.jpg) |
+
+Glass is the one in the pictures at the top.
+
 ## Show a sign
 
 Leaving your desk? Choose **Show a Sign** in the Mac menu:
@@ -227,6 +233,10 @@ Each sign lets you choose when it ends: after 15 minutes to 2 hours, tomorrow or
 
 **Sign Style** switches between **Lit Tubes** and **Colored Glass**. Letters that have no tube shape, such as Chinese, glow in a normal font.
 
+| Colored Glass | Your own picture |
+|---|---|
+| ![A pink glass sign says Out of office, back Mon at 9:00 AM](docs/screenshots/sign-glass.jpg) | ![A drawing of a lake at sunset fills the screen with the words Gone sailing](docs/screenshots/sign-picture.jpg) |
+
 The first touch, button press or dial turn on the Car Thing brings the buttons back and does nothing else, so it can never answer an AI by accident. **Off, Show the Buttons** in the menu does the same. A sign stays up while your Mac sleeps.
 
 A yellow dot in the corner means an AI app needs your answer. Do Not Disturb hides it.
@@ -237,7 +247,13 @@ Pictures go only from your Mac to your Car Thing, without their date, place or c
 
 The wallpaper follows your local weather, day and night, and moves: rain and snow fall, clouds drift, stars twinkle and storms flash. Sunny days, nights and fog have a forest in front. The panel shows the temperature when nothing is playing. The Ai Thing asks for your location, rounds it to about 10 km and sends it to open-meteo.com every 15 minutes. Without that permission you get the plain wallpaper.
 
+| Storm | Snow | Clear night |
+|---|---|---|
+| ![Lightning and rain behind the glass keys](docs/screenshots/weather-storm.jpg) | ![Snow falling behind the glass keys](docs/screenshots/weather-snow.jpg) | ![Moon, stars and a dark forest behind the glass keys](docs/screenshots/weather-night.jpg) |
+
 To use your own picture, choose **Wallpaper**, then **Choose a Picture…** in the Mac menu. Drag it into place and change its size; the window shows where the keys will cover it. With the Glass design the keys turn to frosted glass, so words stay readable on any photo.
+
+<img src="docs/screenshots/wallpaper.jpg" width="480" alt="A drawing of a lake at sunset as wallpaper, behind frosted glass keys">
 
 **Remove Picture** brings the moving weather back. The picture is never saved, on your Mac or on the Car Thing, so quitting The AiThing brings the weather back too. If only the Car Thing restarts, your Mac sends the picture again. Over Bluetooth it can take about half a minute to appear, and the weather stays until then.
 
@@ -246,6 +262,10 @@ For a picture that stays, `scripts/set-wallpaper photo.jpg` puts one on the Car 
 ## When your Mac is locked
 
 When your Mac is locked or asleep, the keys turn grey and lose their names, and the panel shows only the time, the date and the weather. Your song's name, your apps and "Answer me" are hidden, and nobody can answer an AI or talk to it. Unlock your Mac and everything comes back.
+
+| Locked | Locked, with music |
+|---|---|
+| ![Grey keys without names, and a panel with the time, the date and the weather](docs/screenshots/locked.jpg) | ![The first three grey keys show previous, pause and next; the fourth is faded](docs/screenshots/locked-music.jpg) |
 
 Music still works while your Mac is locked:
 
@@ -262,6 +282,10 @@ The time always has AM or PM, even if your Mac shows 24 hours. It keeps running 
 ## The progress bar
 
 The bar below the keys shows what the current AI app is doing: moving while it works, flashing yellow when it needs a Yes or No, and full green for a few seconds when it finishes. AI apps do not report a percentage, so it cannot show how much is left. The Ai Thing tells by looking for the app's Stop and Allow buttons. While something plays, the bar also shows its progress, and it turns yellow with the level while you change the volume.
+
+| It has finished | You turn the dial |
+|---|---|
+| ![A full green bar above the row of AI apps](docs/screenshots/done.jpg) | ![A yellow bar with the label Volume 48 above the song](docs/screenshots/volume.jpg) |
 
 ## Terminal and Claude Code
 
