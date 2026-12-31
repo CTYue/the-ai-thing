@@ -64,6 +64,7 @@ Mac app (Swift)  <-- USB or Bluetooth, encrypted -->  the-ai-thing (Go)  <-- HTT
 | File | Job |
 |---|---|
 | `device/main.go`, `hub.go` | Serves the page, keeps the latest state, pictures and links |
+| `device/macs.go`, `mac/Sources/Macs.swift` | The keys of all Macs, which one is in use, and the window that lists them |
 | `device/usb.go`, `ble_linux.go`, `session.go` | TCP port 47800, Bluetooth LE service, encryption |
 | `device/meter.go` | Loudness from the Car Thing's microphone, only while listening |
 | `device/system.go` | Screen brightness, and marking a boot as good |
@@ -85,6 +86,8 @@ Mac app (Swift)  <-- USB or Bluetooth, encrypted -->  the-ai-thing (Go)  <-- HTT
 
 Each message is JSON sealed with AES-256-GCM, at most 8 KB. USB is preferred when both links are up. Presses are never queued: a Yes pressed while disconnected must not arrive later. Counters and fresh random values per session stop replays.
 
+- The hello does not say which Mac it is, so the device tries every key it has on the first sealed message. The key's id is the start of its SHA-256.
+- The first `ping` carries the Mac's name and time (`mac`, `now`). A Mac that is not in use gets `pong` with `inuse`, the name of the one that is, and then disconnects. `use` takes over, `forget` removes another Mac, and `macs` is the list.
 - Mac to device: `state` (with `sign` while one is up), `icon` (one picture), `pic` (a photo for a sign, in parts, held in `pictures/` only while its sign is up), `wall` (your own wallpaper, in parts, held only in memory while the state names it), `art` (a cover in parts of 5,000 bytes), `result` (answer to a press).
 - While the Mac is locked or asleep, `state` has `lock` (`at`, local time in milliseconds) and leaves out the song, apps and names. It keeps `music` (playing, paused or nothing) and `vol`. The page counts on from `at`, and stays locked without a link until a state comes without `lock`. The Mac also refuses every press while it is locked, except `music_` ones.
 - Device to Mac: `press` with an action, `unsign` with the number of the sign that was touched, `target` with a direction or an app id.
@@ -92,6 +95,8 @@ Each message is JSON sealed with AES-256-GCM, at most 8 KB. USB is preferred whe
 
 ## Safety rules
 
+- At most 5 Macs, which the user chose. It is checked when a Mac is set up over USB, before anything changes. One that is known can always be set up again.
+- Only one Mac is in use. Nothing from another Mac counts, and a press never goes to another Mac, also when the one in use is away. It changes only when you choose it, never by itself.
 - Yes clicks only a visible one-time approval in the front window. It never clicks "Always allow". Skydive is the one floating exception.
 - While Audio is listening, Stop ends only the recording. It takes another press to stop the AI, so ending a recording cannot interrupt its work.
 - A question from an app you did not pick is never answered blind. The first Yes or No shows it, the second answers.
@@ -126,7 +131,8 @@ Each message is JSON sealed with AES-256-GCM, at most 8 KB. USB is preferred whe
 
 - The Mac app carries the device program and its screen files (`Contents/Resources/device`, made by `-pack`). In its first `pong` the Car Thing says which `code` (a name for the Go sources) and `web` (screen files) it runs. Same code but other screen files: only those are sent.
 - `updq` offers, `updd` sends parts of 1,800 bytes, at most four unanswered, `upd` says how much is there, `updgo` installs. Parts wait on disk, so a lost connection or restart goes on where it stopped. The whole must match its SHA-256.
-- Only the paired Mac can send one: everything travels inside the encrypted link.
+- `web/version` is a number to raise with every release. A Mac app with a lower one than the Car Thing offers nothing, so two Macs cannot undo each other's updates.
+- Only the Mac in use can send one: everything travels inside the encrypted link.
 - `device/run` starts the program. A new version is on trial until its own page is on screen (told by a cookie) and the Mac has reached it. If it crashes 3 times, or that takes longer than 5 minutes, the version before returns. The script is not part of an update, so a broken program cannot break the way back.
 - Screen files in `web/` belong to one `code`. A newer program ignores them and uses its own.
 
@@ -134,12 +140,15 @@ Each message is JSON sealed with AES-256-GCM, at most 8 KB. USB is preferred whe
 
 `scripts/test-update` runs real updates between both programs on the Mac: screen files, a whole program over a connection that breaks, a program that crashes, and a page that never loads.
 
+`scripts/test-macs` runs two Macs and one Car Thing on this Mac: switching, removing one, and a restart.
+
 `scripts/build` runs the Go tests and the Mac app's `--self-test`. `--inspect` lists what The Ai Thing can see in each app without pressing anything.
 
 `scripts/test-page` presses every control of the page in a hidden Chrome and prints what each would send. The look was checked with screenshots from the Car Thing.
 
 ## Not proven yet
 
+- Two real Macs. Whether a second Mac finds the Car Thing over Bluetooth while the first is connected depends on its Bluetooth chip. It announces itself again after each connection once it knows more than one Mac. **Stop Using It on This Mac** is the way around it. Tested on 2026-12-31 only with programs on one Mac.
 - Music and volume from the real Car Thing while the Mac is locked. Tested in Chrome on 2026-12-30.
 - That the locked message still gets out when the lid closes. On 2026-12-30 the Mac app noticed two real locks and unlocks while connected over Bluetooth, and every button was tested in Chrome.
 - No deleting a message or a recording in ChatGPT, Claude and Muse. In Claude Code both worked on 2026-12-29.

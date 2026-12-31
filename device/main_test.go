@@ -402,3 +402,124 @@ func TestKeepRemovesOnlyWhatIsOld(t *testing.T) {
 		}
 	}
 }
+
+// fake is a Mac with a key of its own.
+type fake struct {
+	h    *hub
+	l    *link
+	s    *session
+	key  []byte
+	got  [][]byte
+	name string
+}
+
+func (f *fake) connect(link string) {
+	f.l = f.h.addLink(link, func(b []byte) error { f.got = append(f.got, b); return nil })
+	hi := hello()
+	f.h.receive(f.l, hi)
+	f.s = client(f.key, hi, f.got[len(f.got)-1])
+	f.got = nil
+	f.say(msg{"t": "ping", "mac": f.name, "now": 1000})
+}
+
+func (f *fake) say(m msg) { b, _ := json.Marshal(m); f.h.receive(f.l, f.s.seal(b)) }
+
+func (f *fake) heard() (all []msg) {
+	for _, b := range f.got {
+		if p, err := f.s.open(b); err == nil {
+			m := msg{}
+			json.Unmarshal(p, &m)
+			all = append(all, m)
+		}
+	}
+	f.got = nil
+	return
+}
+
+func TestOneMacAtATime(t *testing.T) {
+	dir := t.TempDir()
+	home, office := &fake{key: bytes.Repeat([]byte{1}, 32), name: "Home"}, &fake{key: bytes.Repeat([]byte{2}, 32), name: "Office"}
+	// Home was set up before there could be more than one.
+	os.WriteFile(filepath.Join(dir, "secret"), []byte(strings.Repeat("01", 32)+"\n"), 0o600)
+	os.Mkdir(filepath.Join(dir, "keys"), 0o700)
+	os.WriteFile(filepath.Join(dir, "keys", macID(office.key)), []byte(strings.Repeat("02", 32)+"\nOffice\n"), 0o600)
+	start := func() *hub {
+		h := newHub(nil)
+		if err := h.macs.load(dir); err != nil || len(h.macs.all) != 2 {
+			t.Fatal(err, len(h.macs.all))
+		}
+		home.h, office.h = h, h
+		return h
+	}
+	h := start()
+	home.connect("bt")
+	if m := home.heard(); len(m) != 1 || m[0]["inuse"] != nil || len(m[0]["macs"].([]any)) != 2 {
+		t.Fatalf("home got %v", m)
+	}
+	home.say(msg{"t": "state", "name": "Claude", "sign": msg{"n": 1}})
+
+	office.connect("usb") // the cable does not make it the one in use
+	if m := office.heard(); len(m) != 1 || m[0]["inuse"] != "Home" || m[0]["macs"] != nil || m[0]["about"] != nil {
+		t.Fatalf("office got %v", m)
+	}
+	office.say(msg{"t": "state", "name": "Muse"})
+	office.say(msg{"t": "forget", "id": macID(home.key)})
+	office.say(msg{"t": "updq", "kind": "web", "sha": strings.Repeat("ab", 32), "size": 9})
+	if h.snapshotLocked()["name"] != "Claude" || len(h.macs.all) != 2 || h.up.sha != "" || len(office.heard()) != 0 {
+		t.Fatal("a Mac that is not in use changed something")
+	}
+	h.send(msg{"t": "press", "act": "yes"})
+	if a, b := home.heard(), office.heard(); len(a) != 1 || a[0]["act"] != "yes" || len(b) != 0 {
+		t.Fatalf("Yes went to %v and %v", a, b)
+	}
+
+	office.say(msg{"t": "use"})
+	if m := home.heard(); len(m) != 1 || m[0]["t"] != "inuse" || m[0]["inuse"] != "Office" {
+		t.Fatalf("home was told %v", m)
+	}
+	if s := h.snapshotLocked(); s["name"] != nil || s["sign"] != nil || s["link"] != "usb" {
+		t.Fatalf("still shows the other Mac: %v", s)
+	}
+	home.say(msg{"t": "state", "name": "Claude"}) // sent just before it heard
+	h.send(msg{"t": "press", "act": "yes"})
+	if a, b := home.heard(), office.heard(); len(a) != 0 || len(b) != 2 || b[0]["macs"] == nil || b[1]["act"] != "yes" || h.snapshotLocked()["name"] != nil {
+		t.Fatalf("after switching: %v and %v", a, b)
+	}
+	// The Mac in use is gone: a press must not reach the other one instead.
+	office.l.seen = time.Now().Add(-linkTimeout)
+	if h.send(msg{"t": "press", "act": "yes"}) || len(home.heard()) != 0 {
+		t.Fatal("a press went to a Mac that is not in use")
+	}
+
+	h = start() // it remembers which Mac, and Home's name
+	if h.macs.name(h.macs.used) != "Office" || h.macs.name(macID(home.key)) != "Home" {
+		t.Fatal("forgot after a restart")
+	}
+	home.connect("bt")
+	office.connect("bt")
+	home.heard()
+	office.say(msg{"t": "forget", "id": macID(office.key)})
+	office.say(msg{"t": "forget", "id": macID(home.key)})
+	if len(h.macs.all) != 1 || home.l.live != nil {
+		t.Fatal("wrong Mac removed, or still connected")
+	}
+	h = newHub(nil)
+	if err := h.macs.load(dir); err != nil || len(h.macs.all) != 1 || h.macs.all[macID(office.key)] == nil {
+		t.Fatal("a removed Mac came back after a restart")
+	}
+	home.h = h
+	home.connect("bt")
+	if home.l.live != nil {
+		t.Fatal("a removed Mac still connects")
+	}
+}
+
+func TestAppFromBeforeStillConnects(t *testing.T) {
+	h := newHub(bytes.Repeat([]byte{1}, 32))
+	m := &fake{h: h, key: bytes.Repeat([]byte{1}, 32)} // sends no name
+	m.connect("bt")
+	m.say(msg{"t": "state", "name": "Claude"})
+	if h.snapshotLocked()["name"] != "Claude" || m.heard()[0]["macs"] != nil {
+		t.Fatal("an older Mac app no longer works as before")
+	}
+}

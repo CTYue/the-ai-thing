@@ -155,6 +155,14 @@ You can keep using the buttons, though they answer more slowly over Bluetooth. I
 
 If the menu says "connect it by USB once", your Car Thing has a version from before this feature: run `scripts/install-device`. The same goes for changes to `device/run` or `device/kiosk-env`. Nocturne itself is never changed.
 
+### More than one Mac
+
+You can set up 5 Macs. Each has its own key, so adding one never disconnects another. On the new Mac, do steps 2 to 4 above with the Car Thing plugged into it. That Mac then uses it.
+
+The Ai Thing listens to one Mac at a time. To switch, click the menu bar icon on the Mac you want and choose **Use It on This Mac**. If it is not found, choose **Stop Using It on This Mac** on the other one first. **Connected Computers…** shows all of them and can remove one, also to make room for another.
+
+If your Macs have different versions, the older one never puts its version on the Car Thing.
+
 ### Go back or remove
 
 - **Nocturne for now:** hold M, the fifth button on top, for 2 seconds. `scripts/device-mode keys` brings The Ai Thing back.
@@ -310,7 +318,7 @@ Muse does not officially share this picture. If an update moves it, the Car Thin
 
 `device/` is a Go program that serves the screen and carries presses. It is started by Nocturne's `kiosk-env` hook, so the firmware is not modified. If it does not start, Nocturne loads as normal. It also marks each boot as good, which Nocturne's own page normally does; without that the bootloader would roll back after three starts.
 
-`mac/` is a Swift menu bar app. Both links use AES-256-GCM with a key copied over USB during install and stored in `~/.config/the-ai-thing/secret`. Presses made while disconnected are dropped, never sent later.
+`mac/` is a Swift menu bar app. Both links use AES-256-GCM with a key that each Mac copies over USB during install and keeps in `~/.config/the-ai-thing/secret`. Presses made while disconnected are dropped, never sent later.
 
 ## Credits and license
 

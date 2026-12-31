@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Two Macs and one Car Thing, all three on this Mac, in a temporary folder: connecting, switching, removing, and a restart.
+# Presses are real HTTP requests to the page's address, and each Mac writes down what reaches it.
+. "$(dirname "$0")/common.sh"
+cd "$ROOT"
+MAC="build/The AiThing.app/Contents/MacOS/AIKeys"
+[ -x "$MAC" ] && [ -x build/the-ai-thing-mac ] || { echo "Run scripts/build first." >&2; exit 1; }
+# A build that does not know --link would start as the whole app, next to the real one.
+[ -z "$(find mac/Sources device -newer "$MAC" -type f \( -name '*.swift' -o -name '*.go' \) | head -1)" ] && grep -q "taking over from" "$MAC" ||
+  { echo "Run scripts/build first: this build is older than the sources." >&2; exit 1; }
+export AITHING_NO_BLUETOOTH=1
+T=$(mktemp -d); P=48210; pids=()
+trap 'exec 3>&- 4>&-; kill "${pids[@]}" 2>/dev/null || true; sleep .3; rm -rf "$T"' EXIT
+id() { xxd -r -p "$1" | shasum -a 256 | cut -c1-16; }
+mkdir -p "$T/thing/keys" "$T/home" "$T/office"
+for m in home office; do openssl rand -hex 32 > "$T/$m/secret"; : > "$T/$m/out"; mkfifo "$T/$m/in"; done
+cp "$T/home/secret" "$T/thing/secret"                         # set up before there could be more than one
+cp "$T/office/secret" "$T/thing/keys/$(id "$T/office/secret")"  # added later
+thing() { build/the-ai-thing-mac -dir "$T/thing" -http 127.0.0.1:$P -usb 127.0.0.1:$((P + 1)) >> "$T/thing.log" 2>&1 & thing=$!; pids+=($thing); }
+mac() { AITHING_NAME=$1 AITHING_CONFIG="$T/$1" AITHING_USB=127.0.0.1:$((P + 1)) "$MAC" --link < "$T/$1/in" >> "$T/$1/out" 2>/dev/null & pids+=($!); }
+has() { for _ in $(seq 1 75); do grep -q "$2" "$T/$1/out" && { echo "ok   $3"; return; }; sleep .2; done; echo "FAIL $3"; for m in home office; do echo "-- $m"; cat "$T/$m/out"; done; tail -5 "$T/thing.log"; exit 1; }
+press() { curl -s -m 5 -X POST "http://127.0.0.1:$P/do/$1" > /dev/null; }
+clean() { : > "$T/home/out"; : > "$T/office/out"; }
+# room FOLDER KEY WANTED-RESULT WHAT
+room() { local r=0; (cd "$T/$1"; echo "$2" | sh -c "$ROOM") || r=$?; [ $r = "$3" ] && echo "ok   $4" || { echo "FAIL $4 (got $r)"; exit 1; }; }
+mkdir -p "$T/full/keys" "$T/new"; mine=$(openssl rand -hex 32)
+room new "$mine" 0 "an empty AI Thing has room"
+openssl rand -hex 32 > "$T/full/secret"
+for i in 1 2 3; do { openssl rand -hex 32; echo "Mac $i"; } > "$T/full/keys/$i"; done
+room full "$mine" 0 "a fifth Mac fits"
+{ cat "$T/full/secret"; echo "First"; } > "$T/full/keys/4"
+room full "$mine" 0 "the first Mac is not counted twice"
+{ openssl rand -hex 32; echo "Mac 5"; } > "$T/full/keys/5"
+room full "$mine" 1 "a sixth Mac does not"
+room full "$(head -n 1 "$T/full/keys/2")" 0 "a Mac it knows can always be set up again"
+room full "" 2 "no key is an error, not a full list"
+thing; mac home; exec 3> "$T/home/in"
+has home '^connected' "the Mac from before connects with its old key"
+mac office; exec 4> "$T/office/in"
+has office 'in use by home' "a second Mac is told who uses it"
+press yes; has home 'press yes' "Yes goes to the Mac in use"
+grep -q press "$T/office/out" && { echo "FAIL Yes reached the other Mac"; exit 1; }
+echo use >&4
+has office '^connected' "the second Mac takes over"
+has home 'in use by office' "the first Mac is told"
+press no; has office 'press no' "No goes to the new one"
+grep -q 'press no' "$T/home/out" && { echo "FAIL No reached the other Mac"; exit 1; }
+kill $thing; wait $thing 2>/dev/null || true; sleep .3; clean; thing
+has office '^connected' "after a restart it still belongs to the second Mac"
+echo use >&3
+has home '^connected' "the first Mac takes it back"
+clean; echo "forget $(id "$T/office/secret")" >&3
+has home '^macs home:[0-9a-f]*$' "the second Mac is removed"
+echo use >&4; sleep 7
+grep -q '^connected' "$T/office/out" && { echo "FAIL a removed Mac connected"; exit 1; }
+press stop; has home 'press stop' "and the first one still works"
+echo "Switching between Macs went as it should"

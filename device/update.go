@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -83,8 +84,15 @@ func webName(root fs.FS) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
+// version is the number in web/version. A Mac with a lower one must not put its older files here.
+func version(root fs.FS) int {
+	b, _ := fs.ReadFile(root, "version")
+	n, _ := strconv.Atoi(strings.TrimSpace(string(b)))
+	return n
+}
+
 func (u *updater) about() msg {
-	m := msg{"code": code, "web": u.web}
+	m := msg{"code": code, "web": u.web, "version": version(u.root)}
 	if b, err := os.ReadFile(u.path("bad")); err == nil {
 		m["bad"] = strings.TrimSpace(string(b))
 	}
@@ -396,6 +404,6 @@ func pack(to, app string) error {
 	}); err != nil {
 		return err
 	}
-	info, _ := json.Marshal(msg{"code": code, "web": webName(root)})
+	info, _ := json.Marshal(msg{"code": code, "web": webName(root), "version": version(root)})
 	return os.WriteFile(filepath.Join(to, "info.json"), info, 0o644)
 }

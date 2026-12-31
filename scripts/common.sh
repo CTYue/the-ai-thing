@@ -7,6 +7,15 @@ OLD=/opt/nocturne/ai-keys   # the name before 2026-12-29
 # Removes our block from kiosk-env, under either name.
 STRIP="sed -e '/^# >>> the-ai-thing >>>\$/,/^# <<< the-ai-thing <<<\$/d' -e '/^# >>> ai-keys >>>\$/,/^# <<< ai-keys <<<\$/d'"
 
+MAX_MACS=5   # KnownMac.most says the same in the Mac app
+# Runs on the Car Thing in its folder, with this Mac's key as input. Fails if there is no room for one more Mac.
+# `secret` is the only key from before there could be several, and may not be in keys/ yet.
+ROOM='read -r k; [ -n "$k" ] || exit 2
+  grep -qsx "$k" secret keys/* && exit 0
+  n=$(ls keys 2>/dev/null | wc -l)
+  [ ! -s secret ] || grep -qsx "$(head -n 1 secret)" keys/* || n=$((n + 1))
+  [ "$n" -lt '$MAX_MACS' ]'
+
 find_device() {
   if [ -n "${CARTHING:-}" ]; then echo "$CARTHING"; return; fi
   local last

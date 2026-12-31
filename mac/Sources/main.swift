@@ -4,7 +4,7 @@ import ServiceManagement
 
 let logFile: FileHandle? = {
     // Tests must not wipe the running app's log.
-    if CommandLine.arguments.contains("--self-test") || CommandLine.arguments.contains("--inspect") || CommandLine.arguments.contains("--update") { return nil }
+    if CommandLine.arguments.contains("--self-test") || CommandLine.arguments.contains("--inspect") || CommandLine.arguments.contains("--update") || CommandLine.arguments.contains("--link") { return nil }
     let u = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/The AiThing.log")
     _ = FileManager.default.createFile(atPath: u.path, contents: nil)   // starts fresh on each launch
     return try? FileHandle(forWritingTo: u)
@@ -77,6 +77,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for l in [u, b] {
             l.onMessage = { [weak self] l, m in self?.handle(l, m) }
             l.onChange = { [weak self] in self?.linkChanged() }
+            l.onElsewhere = { [weak self] who in self?.leave(to: who) }
         }
         usb = u; bt = b
         watcher.target = { [weak self] in self?.active == nil ? nil : self?.actor.watched() }
@@ -119,11 +120,30 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         sentArt = nil
         if let l = active { updater.up(l.about) } else { updater.down() }
         if active == nil { _ = actor.stopAudio() }
+        macs.model.connected = active != nil
         sendState()
         refresh()
     }
 
+    /// The Mac that uses the AI Thing instead of this one. "" when you stopped it here yourself.
+    private var elsewhere: String?
+    private let macs = MacsWindow()
+    private func leave(to who: String) {
+        elsewhere = who
+        usb?.claim = false; bt?.claim = false
+        usb?.paused = true; bt?.paused = true
+        sendState()
+    }
+    @objc private func stopHere() { leave(to: "") }
+    @objc private func useHere() {
+        elsewhere = nil
+        for l in [usb, bt] { l?.claim = true; l?.paused = false }
+        usb?.tick(); bt?.tick()
+    }
+    @objc private func showMacs() { macs.show { [weak self] x in self?.active?.send(["t": "forget", "id": x.id]) } }
+
     private func handle(_ l: Link, _ m: Message) {
+        if let a = KnownMac.list(m) { macs.model.macs = a }
         switch m["t"] as? String {
         case "upd": updater.got(m)
         case "press":
@@ -379,7 +399,10 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             i.target = self
             i.state = on ? .on : .off
         }
-        info(problem ?? (active.map { "Connected over \($0.name == "usb" ? "USB" : "Bluetooth")" } ?? "Looking for the AI Thing"))
+        info(problem ?? (active.map { "Connected over \($0.name == "usb" ? "USB" : "Bluetooth")" } ?? (elsewhere.map { $0.isEmpty ? "Not used on this Mac" : "In use by \($0)" }
+            ?? ([usb, bt].contains { $0?.stranger == true } ? "The AI Thing does not know this Mac: run scripts/install-device" : "Looking for the AI Thing"))))
+        if elsewhere != nil { add("Use It on This Mac", #selector(useHere)) }
+        else if active == nil, [usb, bt].contains(where: { $0?.claim == true }) { info("Not found? On the other Mac, choose Stop Using It on This Mac") }
         if let p = bt?.problem { info(p) }
         info(last)
         let up = updater.menu(over: active?.name)
@@ -399,6 +422,8 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(withTitle: "Wallpaper", action: nil, keyEquivalent: "").submenu = wallMenu()
         menu.addItem(withTitle: "Show a Sign", action: nil, keyEquivalent: "").submenu = signMenu()
         add("Edit Buttons…", #selector(edit))
+        if !macs.model.macs.isEmpty { add("Connected Computers…", #selector(showMacs)) }
+        if active != nil, macs.model.macs.count > 1 { add("Stop Using It on This Mac", #selector(stopHere)) }
         add("Open at Login", #selector(login), on: SMAppService.mainApp.status == .enabled)
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit The AiThing", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -446,6 +471,7 @@ extension Data {
 if CommandLine.arguments.contains("--self-test") { exit(selfTest() ? 0 : 1) }
 if CommandLine.arguments.contains("--inspect") { inspect(); exit(0) }
 if CommandLine.arguments.contains("--update") { updateFromCommandLine() }
+if CommandLine.arguments.contains("--link") { linkFromCommandLine() }
 let app = NSApplication.shared
 let delegate = Delegate()
 app.delegate = delegate

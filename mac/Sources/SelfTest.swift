@@ -117,6 +117,15 @@ func selfTest() -> Bool {
     let pack = Package(info: .init(code: "c2", web: "w2"), app: part("app", 10_000), web: part("web", 5_000))
     check(pack.needed(code: "c1", web: "w2")?.kind == "app" && pack.needed(code: "c2", web: "w1")?.kind == "web" && pack.needed(code: "c2", web: "w2") == nil, "sends the smallest update")
     let shelf = UserDefaults(suiteName: "local.aikeys.self-test")!
+    var numbered = pack
+    numbered.info.version = 2
+    let behind = Updater(numbered, store: shelf)
+    behind.up(["code": "c1", "web": "w1", "version": 3])
+    check(behind.menu(over: "usb").action == nil && behind.menu(over: "usb").info != nil, "never puts an older version on the AI Thing")
+    behind.up(["code": "c1", "web": "w1", "version": 2])
+    check(behind.menu(over: "usb").action != nil, "the same number with other files is still an update")
+    let known = KnownMac.list(["macs": [["id": "a", "name": "Home", "last": 5, "used": false], ["id": "b", "name": "", "last": 0, "used": true]]]) ?? []
+    check(known.map(\.id) == ["b", "a"] && known[1].name == "Home" && known[0].last == nil, "lists the Mac in use first")
     let up = Updater(pack, store: shelf)
     var out: [Message] = []
     up.send = { out.append($0) }
