@@ -4,7 +4,7 @@ import ServiceManagement
 
 let logFile: FileHandle? = {
     // Tests must not wipe the running app's log.
-    if CommandLine.arguments.contains("--self-test") || CommandLine.arguments.contains("--inspect") || CommandLine.arguments.contains("--update") || CommandLine.arguments.contains("--link") { return nil }
+    if CommandLine.arguments.contains("--self-test") || CommandLine.arguments.contains("--inspect") || CommandLine.arguments.contains("--update") || CommandLine.arguments.contains("--link") || CommandLine.arguments.contains("--setup-pictures") { return nil }
     let u = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/The AiThing.log")
     _ = FileManager.default.createFile(atPath: u.path, contents: nil)   // starts fresh on each launch
     return try? FileHandle(forWritingTo: u)
@@ -30,12 +30,15 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.menu = menu
         reload()
         signs.tidy()
-        if ProcessInfo.processInfo.environment["AITHING_DRY_RUN"] == nil {
+        first = !FileManager.default.fileExists(atPath: Config.folder.appendingPathComponent("secret").path)
+        if !first, ProcessInfo.processInfo.environment["AITHING_DRY_RUN"] == nil {
             AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
         }
         log("accessibility allowed: \(AXIsProcessTrusted())")
-        TerminalApp.askPermission()
+        if !first { TerminalApp.askPermission() }
+        prepareSetup()
         connect()
+        if first { setup.show() }
         let c = NSWorkspace.shared.notificationCenter
         c.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in self?.frontChanged() }
         c.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] _ in self?.sendState() }
@@ -53,6 +56,84 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         frontChanged()
     }
 
+    /// The first start on this Mac. The setup window then asks macOS for one thing at a time.
+    private var first = false
+    private let setup = SetupWindow()
+    private var terminalAllowed = false, lookingAtTerminal = false
+
+    private func prepareSetup() {
+        setup.refresh = { [weak self] m in
+            guard let self else { return }
+            m.onUSB = USBLink.deviceAddress() != nil
+            m.live = self.active != nil || self.elsewhere != nil
+            m.overBluetooth = self.active?.name == "bt"
+            if m.live { UserDefaults.standard.set(true, forKey: "setup") }
+            if self.active == nil, UserDefaults.standard.bool(forKey: "setup") { m.installed = ![self.usb, self.bt].contains { $0?.stranger == true } }
+            let now = self.allowedNow()
+            if m.allowed != now { m.allowed = now }
+        }
+        setup.ask = { [weak self] in self?.ask($0) }
+        setup.installed = { [weak self] in
+            guard let self else { return }
+            UserDefaults.standard.set(true, forKey: "setup")
+            if self.usb == nil { self.connect() } else if self.elsewhere != nil { self.useHere() }
+        }
+        setup.closed = { [weak self] in
+            guard let self, self.first else { return }
+            self.first = false
+            self.weather.hold = false
+            if self.bt != nil { self.bt?.begin(); if self.weather.permission == .notDetermined { self.weather.ask() } }
+        }
+    }
+
+    private func allowedNow() -> Allowed {
+        var a = Allowed(access: AXIsProcessTrusted(), bluetooth: CBCentralManager.authorization == .allowedAlways, dictation: Allowed.dictationOn,
+                        terminal: terminalAllowed, location: [.authorizedAlways, .authorized].contains(weather.permission))
+        if #available(macOS 27.3, *) {
+            a.asksPerApp = true
+            a.apps = aiApps().filter { !AX.allowed($0.bundle) }.map(\.name)
+        }
+        if !lookingAtTerminal {
+            lookingAtTerminal = true
+            DispatchQueue.global().async { [weak self] in
+                let ok = TerminalApp.permission()
+                DispatchQueue.main.async { self?.lookingAtTerminal = false; if ok == 0 || ok == -1743 { self?.terminalAllowed = ok == 0 } }
+            }
+        }
+        return a
+    }
+
+    /// The AI apps on this Mac that are pressed with Accessibility. Terminal has a line of its own.
+    private func aiApps() -> [(name: String, bundle: String)] {
+        actor.config.apps.filter { $0.overlay != true && $0.id != "terminal" }.compactMap { a in
+            actor.place(a).flatMap { Bundle(url: $0)?.bundleIdentifier }.map { (a.name, $0) }
+        }
+    }
+
+    private func ask(_ k: Need.Kind) {
+        switch k {
+        case .access:
+            // The question also puts the app in the list.
+            AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+            openAccess()
+        case .apps: for a in aiApps() where !AX.allowed(a.bundle) { _ = AX.allowed(a.bundle, ask: true) }
+        case .bluetooth: if CBCentralManager.authorization == .notDetermined, let bt { bt.begin() } else { openBluetooth() }
+        case .dictation: Allowed.settings("com.apple.Keyboard-Settings.extension")
+        case .terminal:
+            guard let u = NSWorkspace.shared.urlForApplication(withBundleIdentifier: TerminalApp.bundle) else { return }
+            NSWorkspace.shared.openApplication(at: u, configuration: .init()) { _, _ in
+                Thread.sleep(forTimeInterval: 1)
+                let refused = TerminalApp.permission() == -1743
+                DispatchQueue.main.async {
+                    if refused { Allowed.settings("com.apple.preference.security?Privacy_Automation") } else { TerminalApp.askPermission() }
+                    if #available(macOS 27.3, *), !AX.allowed(TerminalApp.bundle) { _ = AX.allowed(TerminalApp.bundle, ask: true) }
+                }
+            }
+        case .location: if weather.permission == .notDetermined { weather.ask() } else { Allowed.settings("com.apple.preference.security?Privacy_LocationServices") }
+        }
+    }
+    @objc private func openSetup() { setup.show() }
+
     private var locked = false, asleep = false
     private func checkLock() {
         let now = asleep || Lock.on
@@ -64,16 +145,17 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func connect() {
+        guard usb == nil else { return }
         let f = Config.folder.appendingPathComponent("secret")
         guard let s = try? String(contentsOf: f, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
               let secret = Data(hex: s), secret.count == 32 else {
-            problem = "Not paired yet: run scripts/install-device"
+            problem = "Not set up yet"
             refresh()
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.connect() }
             return
         }
         problem = nil
-        let u = USBLink(name: "usb", secret: secret), b = BluetoothLink(name: "bt", secret: secret)
+        let u = USBLink(name: "usb", secret: secret), b = BluetoothLink(name: "bt", secret: secret, hold: first)
         for l in [u, b] {
             l.onMessage = { [weak self] l, m in self?.handle(l, m) }
             l.onChange = { [weak self] in self?.linkChanged() }
@@ -89,6 +171,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         actor.asking = { [weak self] in self?.watcher.asking ?? [] }
         watcher.start()
         weather.onChange = { [weak self] in self?.sendState() }
+        weather.hold = first
         weather.start()
         music.onChange = { [weak self] in self?.sendState() }
         music.start()
@@ -400,7 +483,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             i.state = on ? .on : .off
         }
         info(problem ?? (active.map { "Connected over \($0.name == "usb" ? "USB" : "Bluetooth")" } ?? (elsewhere.map { $0.isEmpty ? "Not used on this Mac" : "In use by \($0)" }
-            ?? ([usb, bt].contains { $0?.stranger == true } ? "The AI Thing does not know this Mac: run scripts/install-device" : "Looking for the AI Thing"))))
+            ?? ([usb, bt].contains { $0?.stranger == true } ? "The AI Thing does not know this Mac. Set it up below" : "Looking for the AI Thing"))))
         if elsewhere != nil { add("Use It on This Mac", #selector(useHere)) }
         else if active == nil, [usb, bt].contains(where: { $0?.claim == true }) { info("Not found? On the other Mac, choose Stop Using It on This Mac") }
         if let p = bt?.problem { info(p) }
@@ -422,6 +505,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(withTitle: "Wallpaper", action: nil, keyEquivalent: "").submenu = wallMenu()
         menu.addItem(withTitle: "Show a Sign", action: nil, keyEquivalent: "").submenu = signMenu()
         add("Edit Buttons…", #selector(edit))
+        add("Set Up an AI Thing…", #selector(openSetup))
         if !macs.model.macs.isEmpty { add("Connected Computers…", #selector(showMacs)) }
         if active != nil, macs.model.macs.count > 1 { add("Stop Using It on This Mac", #selector(stopHere)) }
         add("Open at Login", #selector(login), on: SMAppService.mainApp.status == .enabled)
@@ -471,6 +555,7 @@ extension Data {
 if CommandLine.arguments.contains("--self-test") { exit(selfTest() ? 0 : 1) }
 if CommandLine.arguments.contains("--inspect") { inspect(); exit(0) }
 if CommandLine.arguments.contains("--update") { updateFromCommandLine() }
+if let i = CommandLine.arguments.firstIndex(of: "--setup-pictures"), CommandLine.arguments.count > i + 1 { setupPictures(CommandLine.arguments[i + 1]) }
 if CommandLine.arguments.contains("--link") { linkFromCommandLine() }
 let app = NSApplication.shared
 let delegate = Delegate()

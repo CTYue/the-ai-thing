@@ -9,6 +9,10 @@ final class Weather: NSObject, CLLocationManagerDelegate {
     var onChange: (() -> Void)?
     private lazy var manager = CLLocationManager()
     private var place: (Double, Double)?
+    /// While true, macOS's question about your location waits for `ask`.
+    var hold = false
+    var permission: CLAuthorizationStatus { manager.authorizationStatus }
+    func ask() { manager.requestWhenInUseAuthorization() }
 
     static func sky(_ code: Int) -> (String, String) {
         switch code {
@@ -33,7 +37,7 @@ final class Weather: NSObject, CLLocationManagerDelegate {
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyReduced
         log("location: permission \(manager.authorizationStatus.rawValue) (0 not asked, 2 denied, 3 allowed)")
-        if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() }
+        if manager.authorizationStatus == .notDetermined, !hold { manager.requestWhenInUseAuthorization() }
         Timer.scheduledTimer(withTimeInterval: 900, repeats: true) { [weak self] _ in self?.refresh() }
     }
 
@@ -44,7 +48,7 @@ final class Weather: NSObject, CLLocationManagerDelegate {
 
     func locationManagerDidChangeAuthorization(_ m: CLLocationManager) {
         log("location permission: \(m.authorizationStatus.rawValue) (3 is allowed, 0 is not asked, 2 is denied)")
-        if m.authorizationStatus == .notDetermined { m.requestWhenInUseAuthorization() } else { refresh() }
+        if m.authorizationStatus == .notDetermined { if !hold { m.requestWhenInUseAuthorization() } } else { refresh() }
     }
 
     func locationManager(_ m: CLLocationManager, didUpdateLocations l: [CLLocation]) {

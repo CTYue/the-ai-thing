@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Runs the installer that the Mac app carries against a folder that stands in for a Car Thing. Nothing real is touched:
+# ssh, systemctl and the like are small stand-ins that work inside a temporary folder.
+. "$(dirname "$0")/common.sh"
+cd "$ROOT"
+APP="$ROOT/build/The AiThing.app/Contents/Resources"
+[ -f "$APP/setup/install-device" ] && cmp -s scripts/install-device "$APP/setup/install-device" || { echo "Run scripts/build first." >&2; exit 1; }
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+mkdir -p "$T/bin" "$T/files" "$T/car/opt/nocturne/webapps"
+cat > "$T/bin/ssh" <<P
+#!/bin/bash
+[ ! -e "$T/silent" ] || exit 255
+export PATH="$T/there:\$PATH"
+exec /bin/sh -c "\$(printf %s "\${@: -1}" | sed 's|/opt/nocturne|$T/car/opt/nocturne|g; s|test -x /usr/bin/chromium-kiosk-launch|test ! -e $T/stock|')"
+P
+mkdir "$T/there"
+printf '#!/bin/sh\necho "$*" >> "%s/systemctl"\n' "$T" > "$T/there/systemctl"
+printf '#!/bin/sh\nshasum -a 256 "$@"\n' > "$T/there/sha256sum"
+for c in mountpoint wget sync; do printf '#!/bin/sh\nexit 0\n' > "$T/there/$c"; done
+chmod +x "$T/bin/ssh" "$T/there"/*
+# The program is a script that says its version, so it runs here.
+version() { printf '#!/bin/sh\necho %s\n' "'{\"code\":\"c$1\",\"version\":$1}'" | gzip > "$T/files/app"; echo "{\"code\":\"c$1\",\"version\":$1}" > "$T/files/info.json"; }
+cp device/run device/kiosk-env "$T/files/"; version 2
+run() { local m=$1; shift; r=0; out=$(PATH="$T/bin:$PATH" CARTHING=x AITHING_FILES="$T/files" AITHING_CONFIG="$T/$m" bash "$APP/setup/install-device" "$@" 2>"$T/err") || r=$?; }
+want() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: got '$2', wanted '$3'"; cat "$T/err"; exit 1; fi; }
+C="$T/car/opt/nocturne"; THING="$C/the-ai-thing"
+echo 'MINE=1' > "$C/kiosk-env"
+touch "$T/stock"; run a --check; want "without Nocturne it says so" $r 11
+run a; want "and installs nothing" "$r $(ls "$C" | tr '\n' ' ')" "11 kiosk-env webapps "; rm "$T/stock"
+touch "$T/silent"; run a --check; want "a Car Thing that does not answer" $r 13; rm "$T/silent"
+r=0; CARTHING= PATH="$T/none:/usr/bin:/bin" AITHING_FILES="$T/files" bash -c 'ifconfig() { :; }; export -f ifconfig; bash "$0" --check' "$APP/setup/install-device" 2>/dev/null || r=$?
+want "no Car Thing on USB" $r 10
+run a --check; want "a new Mac" "$r $out" "0 new"; want "checking makes no key" "$(ls "$T/a" 2>/dev/null)" ""
+run a; want "installs" $r 0
+want "keeps your own start settings and adds one block" "$(grep -c MINE "$C/kiosk-env") $(grep -c '>>> the-ai-thing' "$C/kiosk-env")" "1 1"
+want "its files are in place" "$(ls "$THING" | tr '\n' ' ')" "keys kiosk-env.block mode run secret the-ai-thing used "
+want "keys are private" "$(stat -f %Lp "$THING/secret" "$THING"/keys/* "$T/a/secret" | tr '\n' ' ')" "600 600 600 "
+run a --check; want "then it knows this Mac" "$r $out" "0 known"
+first=$(cat "$THING/used"); run a; want "again: still one key and one block" "$r $(ls "$THING/keys" | wc -l | tr -d ' ') $(grep -c '>>> the-ai-thing' "$C/kiosk-env")" "0 1 1"
+version 1; run b; want "a Mac with an older app adds its key" "$r $(ls "$THING/keys" | wc -l | tr -d ' ')" "0 2"
+want "but keeps the newer version" "$("$THING/the-ai-thing")" '{"code":"c2","version":2}'
+[ "$(cat "$THING/used")" != "$first" ] && echo "ok   and is now the one in use" || { echo "FAIL not in use"; exit 1; }
+version 3; run c; run d; run e; want "a fifth Mac fits, and brings its newer version" "$r $("$THING/the-ai-thing")" '0 {"code":"c3","version":3}'
+before=$(cat "$THING/used"); run f; want "a sixth does not, and changes nothing" "$r $(ls "$THING/keys" | wc -l | tr -d ' ') $(cat "$THING/used")" "12 5 $before"
+run a; want "a known Mac can be set up again" $r 0
+echo "Setting up went as it should"

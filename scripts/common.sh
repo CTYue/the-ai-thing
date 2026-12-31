@@ -34,5 +34,5 @@ on_device() {
 
 require_nocturne() {
   on_device 'test -x /usr/bin/chromium-kiosk-launch && mountpoint -q /var/lib/bandaid && test -d /opt/nocturne/webapps' ||
-    { echo "This does not look like a Car Thing running Nocturne 4.1. Nothing was changed." >&2; exit 1; }
+    { echo "This does not look like a Car Thing running Nocturne 4.1. Nothing was changed." >&2; exit 11; }
 }

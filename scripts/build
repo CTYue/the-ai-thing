@@ -27,6 +27,9 @@ mkdir -p "$APP/Contents/Resources"
 mkdir -p "$APP/Contents/Resources/device"
 build/the-ai-thing-mac -pack "$APP/Contents/Resources/device" build/the-ai-thing   # for updates over Bluetooth
 cp mac/nowplaying.js mac/icon/AppIcon.icns "$APP/Contents/Resources/"
+cp device/run device/kiosk-env "$APP/Contents/Resources/device/"   # and for the first install, from the setup window
+mkdir -p "$APP/Contents/Resources/setup"
+cp scripts/install-device scripts/common.sh "$APP/Contents/Resources/setup/"
 # A stable local signature, so macOS keeps the Accessibility permission across rebuilds.
 KC="$ROOT/.tools/signing.keychain-db"
 if [ ! -f "$KC" ]; then

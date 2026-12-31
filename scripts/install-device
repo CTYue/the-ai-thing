@@ -1,53 +1,85 @@
 #!/usr/bin/env bash
 # Puts The Ai Thing on a USB-connected Car Thing running Nocturne, and pairs it with this Mac.
+#   --check   changes nothing, and prints "known" or "new" for this Mac's key
+# The Mac app runs this too, with AITHING_FILES naming the folder with the files it carries.
+# Exit codes for it: 10 not on USB, 11 no Nocturne, 12 no room for another Mac, 13 it does not answer, 1 anything else.
 . "$(dirname "$0")/common.sh"
-cd "$ROOT"
-[ -x build/the-ai-thing ] || { echo "Run scripts/build first." >&2; exit 1; }
-DEVICE=$(find_device)
+if [ -n "${AITHING_FILES:-}" ]; then
+  FILES=$AITHING_FILES PROGRAM=$(mktemp); trap 'rm -f "$PROGRAM"' EXIT
+  gunzip -c < "$FILES/app" > "$PROGRAM"
+  VERSION=$(sed -n 's/.*"version":\([0-9]*\).*/\1/p' "$FILES/info.json")
+else
+  cd "$ROOT"
+  FILES=device PROGRAM=build/the-ai-thing VERSION=$(cat device/web/version)
+  [ -x "$PROGRAM" ] || { echo "Run scripts/build first." >&2; exit 1; }
+fi
+DEVICE=$(find_device) || exit 10
+on_device true || { echo "The Car Thing is on USB but does not answer. Nothing was changed." >&2; exit 13; }
 require_nocturne
-CONF="$HOME/.config/the-ai-thing"
+CONF="${AITHING_CONFIG:-$HOME/.config/the-ai-thing}"
+key() { tr -d '[:space:]' < "$CONF/secret"; echo; }
+
+if [ "${1:-}" = --check ]; then
+  if [ -s "$CONF/secret" ] && key | on_device "cd $REMOTE 2>/dev/null && [ -x $NAME ] && read -r k && grep -qsx \"\$k\" secret keys/*"; then echo known; else echo new; fi
+  exit 0
+fi
+
 [ -d "$CONF" ] || [ ! -d "$HOME/.config/ai-keys" ] || mv "$HOME/.config/ai-keys" "$CONF"
 mkdir -p "$CONF"
 [ -s "$CONF/secret" ] || (umask 077; openssl rand -hex 32 > "$CONF/secret")
 
-room=0; { tr -d '[:space:]' < "$CONF/secret"; echo; } | on_device "cd $REMOTE 2>/dev/null || cd $OLD 2>/dev/null || exit 0; $ROOM" || room=$?
+room=0; key | on_device "cd $REMOTE 2>/dev/null || cd $OLD 2>/dev/null || exit 0; $ROOM" || room=$?
 if [ $room = 1 ]; then
   echo "This AI Thing already knows $MAX_MACS Macs, which is the most it can have. Nothing was changed." >&2
   echo "On the Mac that uses it, choose Connected Computers in the menu, remove one, and try again." >&2
   echo "If you no longer have that Mac, run scripts/uninstall-device first. That removes all of them." >&2
-  exit 1
+  exit 12
 fi
 [ $room = 0 ] || { echo "Could not check the Car Thing. Nothing was changed." >&2; exit 1; }
+# Another Mac may have brought a newer version. Then this one only adds its key.
+there=$(on_device "cd $REMOTE 2>/dev/null || exit 0; ./$NAME -about 2>/dev/null | sed -n 's/.*\"version\":\([0-9]*\).*/\1/p'; cat web/version 2>/dev/null || true" | sort -n | tail -1)
 
-echo "Copying to $DEVICE"
 # Bring settings and saved pictures along from the old name.
 on_device "[ -d $REMOTE ] || [ ! -d $OLD ] || { cp -a $OLD $REMOTE.new && rm -f $REMOTE.new/aikeysd* && mv $REMOTE.new $REMOTE; }"
-on_device "mkdir -p $REMOTE && cat > $REMOTE/$NAME.new && chmod 755 $REMOTE/$NAME.new" < build/the-ai-thing
-want=$(shasum -a 256 build/the-ai-thing | cut -d' ' -f1)
-got=$(on_device "sha256sum $REMOTE/$NAME.new" | cut -d' ' -f1)
-[ "$want" = "$got" ] || { echo "The copy was damaged. Nothing was switched on." >&2; exit 1; }
+if [ "${there:-0}" -gt "${VERSION:-0}" ]; then
+  echo "Keeping the newer version on your AI Thing"
+  replace=""
+else
+  echo "Copying to your AI Thing"
+  on_device "mkdir -p $REMOTE && cat > $REMOTE/$NAME.new && chmod 755 $REMOTE/$NAME.new" < "$PROGRAM"
+  want=$(shasum -a 256 "$PROGRAM" | cut -d' ' -f1)
+  got=$(on_device "sha256sum $REMOTE/$NAME.new" | cut -d' ' -f1)
+  [ "$want" = "$got" ] || { echo "The copy was damaged. Nothing was switched on." >&2; exit 1; }
+  on_device "cat > $REMOTE/kiosk-env.block" < "$FILES/kiosk-env"
+  on_device "cat > $REMOTE/run.new && chmod 755 $REMOTE/run.new" < "$FILES/run"
+  replace=yes
+fi
+echo "Giving this Mac its key"
 # Each Mac has its own key, named after it without giving it away. The other Macs keep theirs.
 ID=$(xxd -r -p "$CONF/secret" | shasum -a 256 | cut -c1-16)
-{ tr -d '[:space:]' < "$CONF/secret"; printf '\n%s\n%s\n' "$(scutil --get ComputerName)" "$(date +%s)"; } |
+{ key; scutil --get ComputerName; date +%s; } |
   on_device "umask 077; mkdir -p $REMOTE/keys; cat > $REMOTE/keys/.new && mv $REMOTE/keys/.new $REMOTE/keys/$ID; echo $ID > $REMOTE/used"
 # The only key before there could be more than one. A program from then still needs it.
-on_device "umask 077; [ -s $REMOTE/secret ] || cat > $REMOTE/secret" < "$CONF/secret"
-on_device "cat > $REMOTE/kiosk-env.block" < device/kiosk-env
-on_device "cat > $REMOTE/run.new && chmod 755 $REMOTE/run.new" < device/run
+key | on_device "umask 077; [ -s $REMOTE/secret ] || cat > $REMOTE/secret"
+echo "Restarting your AI Thing"
 # Keep any kiosk-env you already had, and replace only our own block.
 on_device "set -e
   cd /opt/nocturne; touch kiosk-env
-  $STRIP kiosk-env > kiosk-env.new
-  cat $REMOTE/kiosk-env.block >> kiosk-env.new
-  sh -n kiosk-env.new
-  sh -n $REMOTE/run.new
+  if [ -n \"$replace\" ]; then
+    $STRIP kiosk-env > kiosk-env.new
+    cat $REMOTE/kiosk-env.block >> kiosk-env.new
+    sh -n kiosk-env.new
+    sh -n $REMOTE/run.new
+  fi
   systemctl stop $NAME ai-keys 2>/dev/null || true
-  # What came over Bluetooth before is older than this.
-  rm -rf $REMOTE/trying $REMOTE/bad $REMOTE/update $REMOTE/web $REMOTE/web.old $REMOTE/web.new $REMOTE/$NAME.old
-  mv $REMOTE/run.new $REMOTE/run; mv $REMOTE/$NAME.new $REMOTE/$NAME; mv kiosk-env.new kiosk-env
+  if [ -n \"$replace\" ]; then
+    # What came over Bluetooth before is older than this.
+    rm -rf $REMOTE/trying $REMOTE/bad $REMOTE/update $REMOTE/web $REMOTE/web.old $REMOTE/web.new $REMOTE/$NAME.old
+    mv $REMOTE/run.new $REMOTE/run; mv $REMOTE/$NAME.new $REMOTE/$NAME; mv kiosk-env.new kiosk-env
+  fi
   echo keys > $REMOTE/mode; sync
   systemctl restart chromium-kiosk"
 # The old folder goes only once the new program answers.
 on_device "for i in \$(seq 1 60); do systemctl is-active --quiet $NAME && wget -q -T 1 -O /dev/null http://127.0.0.1:8090/ && { rm -rf $OLD; exit 0; }; sleep 1; done; exit 1" ||
-  { echo "The Car Thing has not started the new version yet. Check with scripts/device-mode status." >&2; exit 1; }
+  { echo "The Car Thing has not started the new version yet. Unplug it, plug it back in, and look again in a minute." >&2; exit 1; }
 echo "Done. The four keys should appear within about 20 seconds."

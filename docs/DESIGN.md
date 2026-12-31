@@ -25,6 +25,7 @@ New visual ideas are shown as an HTML page first, discussed, and built only afte
 | The dial is always the Mac's volume | It moved between the AI apps on that side until 2026-12-30, but the user expects one volume dial everywhere. Apps are chosen by a tap |
 | The app row marks only what the Mac confirms | The marked app must always be the one that receives Yes |
 | Closed apps are dimmed in the row, at most 7 apps in all | One tap opens an app or brings it to the front, which the user preferred to tapping and then pressing the dial. Open apps always have a place, and more than 7 would be hard to tap |
+| Setup is one page with every step on it | The user chose it over one step at a time, and asked for detailed steps for every access. macOS asks for one thing at a time, from a button, and only on the first start |
 | A sign is one pane of glass with lit tube letters. Colored glass is the other style | The user first chose colored glass, then preferred the tubes. The pane does not bend the sky, because that halves the frame rate. The glow is blurred once and only fades |
 | A sign can end by itself | The user asked for it. The Mac sends the time left, not the time of day, because the device's clock is wrong. The device counts down alone, so it also works while the Mac sleeps |
 | No also deletes | "No, not that" is what you mean. A recording takes one press, a written message two within 5 seconds, because it may be long. Stop keeps your words |
@@ -64,6 +65,7 @@ Mac app (Swift)  <-- USB or Bluetooth, encrypted -->  the-ai-thing (Go)  <-- HTT
 | File | Job |
 |---|---|
 | `device/main.go`, `hub.go` | Serves the page, keeps the latest state, pictures and links |
+| `mac/Sources/Setup.swift` | The setup window. It runs `scripts/install-device`, which the app carries, so there is one installer |
 | `device/macs.go`, `mac/Sources/Macs.swift` | The keys of all Macs, which one is in use, and the window that lists them |
 | `device/usb.go`, `ble_linux.go`, `session.go` | TCP port 47800, Bluetooth LE service, encryption |
 | `device/meter.go` | Loudness from the Car Thing's microphone, only while listening |
@@ -140,14 +142,21 @@ Each message is JSON sealed with AES-256-GCM, at most 8 KB. USB is preferred whe
 
 `scripts/test-update` runs real updates between both programs on the Mac: screen files, a whole program over a connection that breaks, a program that crashes, and a page that never loads.
 
+`scripts/test-setup` runs the installer inside the app against a folder that stands in for a Car Thing. `--setup-pictures FOLDER` draws every step of the setup window.
+
 `scripts/test-macs` runs two Macs and one Car Thing on this Mac: switching, removing one, and a restart.
 
 `scripts/build` runs the Go tests and the Mac app's `--self-test`. `--inspect` lists what The Ai Thing can see in each app without pressing anything.
 
 `scripts/test-page` presses every control of the page in a hidden Chrome and prints what each would send. The look was checked with screenshots from the Car Thing.
 
+## Releases
+
+Raise the number in `device/web/version`, run `scripts/build` and `scripts/make-dmg`, and attach `build/The-AiThing.dmg` to a release on GitHub. Keep `.tools/signing.keychain-db` and `.tools/signing.pass` safe and out of git: with another certificate everyone has to allow Accessibility again. With an Apple Developer ID, `SIGN_AS` and `NOTARY` make a file that macOS opens without a warning.
+
 ## Not proven yet
 
+- The setup window on a Mac that has never had The Ai Thing, and a downloaded DMG. The installer was tested against a stand-in on 2026-12-31, the window only as pictures.
 - Two real Macs. Whether a second Mac finds the Car Thing over Bluetooth while the first is connected depends on its Bluetooth chip. It announces itself again after each connection once it knows more than one Mac. **Stop Using It on This Mac** is the way around it. Tested on 2026-12-31 only with programs on one Mac.
 - Music and volume from the real Car Thing while the Mac is locked. Tested in Chrome on 2026-12-30.
 - That the locked message still gets out when the lid closes. On 2026-12-30 the Mac app noticed two real locks and unlocks while connected over Bluetooth, and every button was tested in Chrome.

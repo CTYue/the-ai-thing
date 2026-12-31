@@ -124,6 +124,23 @@ func selfTest() -> Bool {
     check(behind.menu(over: "usb").action == nil && behind.menu(over: "usb").info != nil, "never puts an older version on the AI Thing")
     behind.up(["code": "c1", "web": "w1", "version": 2])
     check(behind.menu(over: "usb").action != nil, "the same number with other files is still an update")
+    let steps = SetupModel()
+    func at(_ n: Int, _ what: String) { check(steps.step == n, "setup: \(what), not step \(steps.step)") }
+    at(0, "starts with the cable")
+    steps.onUSB = true; at(1, "then looks for Nocturne")
+    steps.check = .noNocturne; at(1, "waits for Nocturne")
+    steps.check = .new; at(2, "then installs")
+    steps.installing = "Copying"; steps.onUSB = false; at(2, "stays while it installs, also when the Car Thing restarts")
+    steps.installing = nil; steps.onUSB = true; steps.problem = "x"; at(2, "stays when that failed")
+    steps.problem = ""; steps.check = .known; steps.installed = true; at(3, "then asks for access")
+    steps.past = true; at(3, "cannot skip what is needed")
+    steps.allowed = Allowed(access: true, bluetooth: true, dictation: false, apps: [], asksPerApp: true)
+    check(steps.left == 1 && steps.unfolded == .dictation, "setup: shows the one that is left")
+    steps.toldDictation = true; at(4, "then the charger; optional ones can wait")
+    steps.onUSB = false; steps.live = true; steps.overBluetooth = true; at(5, "ready over Bluetooth")
+    steps.onUSB = true; steps.check = .new; at(2, "another Car Thing is set up from the start")
+    check(Installer.result(0, "known\n", "", check: true) == .known && Installer.result(0, "new\n", "", check: true) == .new && Installer.result(12, "", "", check: false) == .full
+          && Installer.result(255, "", "a\nssh: lost\n", check: false) == .failed("ssh: lost"), "setup: reads the installer's answers")
     let known = KnownMac.list(["macs": [["id": "a", "name": "Home", "last": 5, "used": false], ["id": "b", "name": "", "last": 0, "used": true]]]) ?? []
     check(known.map(\.id) == ["b", "a"] && known[1].name == "Home" && known[0].last == nil, "lists the Mac in use first")
     let up = Updater(pack, store: shelf)

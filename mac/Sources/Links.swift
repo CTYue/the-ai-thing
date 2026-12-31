@@ -258,9 +258,14 @@ final class BluetoothLink: Link {
     /// USB is preferred, so Bluetooth stays idle while a cable link is up.
     var wanted = true { didSet { if wanted != oldValue { wanted ? scan() : drop() } } }
 
-    override init(name: String, secret: Data) {
+    /// `hold` waits with Bluetooth, and with macOS's question about it, until `begin`.
+    init(name: String, secret: Data, hold: Bool) {
         super.init(name: name, secret: secret)
-        if ProcessInfo.processInfo.environment["AITHING_NO_BLUETOOTH"] == nil {
+        if !hold || CBCentralManager.authorization != .notDetermined { begin() }
+    }
+
+    func begin() {
+        if central == nil, ProcessInfo.processInfo.environment["AITHING_NO_BLUETOOTH"] == nil {
             proxy = BluetoothProxy(self)
             central = CBCentralManager(delegate: proxy, queue: .main)
         }
