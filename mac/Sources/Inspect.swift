@@ -60,3 +60,26 @@ func inspect() {
         log("  \(names.count) buttons; relevant: \(known)")
     }
 }
+
+/// Lists the controls of an overlay such as Skydive: names only, never what you wrote.
+func inspectOverlays() {
+    for a in Config.standard.apps where a.overlay == true {
+        guard let p = a.bundleIds.lazy.flatMap({ NSRunningApplication.runningApplications(withBundleIdentifier: $0) }).first else { log("\(a.name): not open"); continue }
+        log("== \(a.name): allowed \(AX.allowed(p.bundleIdentifier)), recording \(Mic.users.contains(p.processIdentifier))")
+        let windows = AX.children(AX.app(p.processIdentifier)).filter { AX.text($0, kAXRoleAttribute) == kAXWindowRole }
+        for (i, w) in windows.enumerated() {
+            log("  window \(i): \(AX.text(w, kAXSubroleAttribute))")
+            var queue = [w], at = 0
+            while at < queue.count, at < 1500 {
+                let e = queue[at], role = AX.text(e, kAXRoleAttribute)
+                at += 1
+                queue += AX.children(e)
+                var acts: CFArray?
+                AXUIElementCopyActionNames(e, &acts)
+                let can = (acts as? [String] ?? []).contains(kAXPressAction)
+                guard can || AX.boxRoles.contains(role) else { continue }
+                log("    \(role) title “\(AX.boxRoles.contains(role) ? "" : AX.text(e, kAXTitleAttribute))” description “\(AX.text(e, kAXDescriptionAttribute))” help “\(AX.text(e, kAXHelpAttribute))” id “\(AX.text(e, kAXIdentifierAttribute))” enabled \(AX.get(e, kAXEnabledAttribute) as? Bool ?? true)")
+            }
+        }
+    }
+}

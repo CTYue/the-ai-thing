@@ -7,7 +7,7 @@ extension Actor {
     /// True only while a microphone is really on for something The AiThing started.
 /// For the light: cheap enough to ask all the time. The full look happens every 2 seconds at most.
     var listening: Bool {
-        if space.isDown { return true }
+        if space.isDown || overlayHears { return true }
         guard let d = dictating, Mic.anyone else { return false }
         if Date().timeIntervalSince(looked) > 2 { looked = Date(); seen = !d.who.isDisjoint(with: Mic.users) }
         return seen
@@ -19,6 +19,7 @@ extension Actor {
     func stopAudio() -> Outcome {
         take = nil
         if space.isDown { space.stop(); return Outcome(ok: true, text: "Stopped listening") }
+        if let o = hush() { return o }
         return stopDictation()
     }
 
@@ -108,6 +109,91 @@ extension Actor {
             if attempt == 1 { focused = placeCursor(ax, name) }
         }
         return Outcome(ok: false, text: "Dictation did not start. Click in \(name)'s message box and try again")
+    }
+}
+
+/// What the microphone button of an overlay such as Skydive says about its voice.
+enum Ear: Equatable {
+    case off, starting, on, unavailable, hidden
+    static let start = ["Speak to Skydive", "Unmute microphone"], mute = ["Mute microphone"], cancel = ["Cancel voice connection"]
+
+    /// `mic` is whether macOS says the app is recording. It decides only when no button is known.
+    static func judge(_ buttons: [String], start: [String] = start, mic: Bool) -> Ear {
+        if Match.best(mute, in: buttons) != nil { return .on }
+        if Match.best(cancel + ["Starting voice"], in: buttons) != nil { return .starting }
+        if Match.best(start, in: buttons) != nil { return .off }
+        if Match.best(["Voice unavailable"], in: buttons) != nil { return .unavailable }
+        return mic ? .on : .hidden
+    }
+}
+
+/// Talking to an overlay. Its global shortcut ignores keys from other apps, so this presses its microphone button.
+extension Actor {
+    private func look(_ pid: pid_t, _ start: [String]) -> (ear: Ear, buttons: [(AXUIElement, String)]) {
+        let windows = AX.children(AX.app(pid)).filter { AX.text($0, kAXRoleAttribute) == kAXWindowRole }
+        let b = AX.buttons(in: windows).flatMap { e in e.1.map { (e.0, $0) } }
+        let now = Ear.judge(b.map(\.1), start: start, mic: Mic.users.contains(pid))
+        ear = (Date(), now == .on)
+        return (now, b)
+    }
+
+    private func click(_ names: [String], _ b: [(AXUIElement, String)]) -> Bool {
+        Match.best(names, in: b.map(\.1)).map { AX.press(b[$0].0) } ?? false
+    }
+
+    private var overlay: (app: AIApp, pid: pid_t, start: [String])? {
+        for a in config.apps where a.overlay == true {
+            if let n = a.actions["audio"]?.first?.click, let p = running(a) { return (a, p.processIdentifier, n) }
+        }
+        return nil
+    }
+
+    /// For the light. Looks every 2 seconds at most, and only while a microphone is on.
+    var overlayHears: Bool {
+        guard Mic.anyone else { ear.on = false; return false }
+        if Date().timeIntervalSince(ear.at) > 2 {
+            ear = (Date(), false)
+            if let o = overlay { _ = look(o.pid, o.start) }
+        }
+        return ear.on
+    }
+
+    func talk(_ names: [String], _ app: AIApp, _ proc: NSRunningApplication) -> Outcome {
+        let pid = proc.processIdentifier
+        var now = look(pid, names)
+        if now.ear == .on { return hush() ?? Outcome(ok: true, text: "Stopped listening") }
+        if now.ear == .hidden, let url = proc.bundleURL {
+            NSWorkspace.shared.openApplication(at: url, configuration: .init()) { _, e in
+                if let e { log("could not open \(app.name): \(e.localizedDescription)") }
+            }
+            _ = Mic.wait(2) { now = look(pid, names); return now.ear != .hidden }
+            // It may start to listen by itself when it opens. Pressing then would cancel that.
+            if now.ear == .off { _ = Mic.wait(0.6) { now = look(pid, names); return now.ear != .off } }
+        }
+        if now.ear == .off {
+            guard click(names, now.buttons) else { return Outcome(ok: false, text: "\(app.name) refused the click") }
+            _ = Mic.wait(2.5) { now = look(pid, names); return now.ear == .on || now.ear == .unavailable }
+        }
+        switch now.ear {
+        case .on: return Outcome(ok: true, text: "Listening in \(app.name)")
+        case .starting: return Outcome(ok: true, text: "\(app.name) is starting to listen")
+        case .unavailable: return Outcome(ok: false, text: "Voice is unavailable in \(app.name)")
+        case .hidden: return Outcome(ok: false, text: "\(app.name) did not show its microphone button")
+        case .off: return Outcome(ok: false, text: "\(app.name) did not start listening")
+        }
+    }
+
+    /// Turns off the overlay's microphone, or gives up a voice that is still starting. nil if it does not hear you.
+    func hush() -> Outcome? {
+        guard let o = overlay else { return nil }
+        var now = look(o.pid, o.start)
+        guard now.ear == .on || now.ear == .starting else { return nil }
+        if click(now.ear == .on ? Ear.mute : Ear.cancel, now.buttons),
+           Mic.wait(1.5, { now = look(o.pid, o.start); return now.ear != .on && now.ear != .starting }) {
+            return Outcome(ok: true, text: "Stopped listening")
+        }
+        log("  \(o.app.name): could not mute it. Buttons: \(now.buttons.map(\.1).filter { $0.count < 40 })")
+        return Outcome(ok: false, text: "\(o.app.name) is still listening. Press Stop to end it")
     }
 }
 

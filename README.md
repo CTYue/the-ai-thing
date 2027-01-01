@@ -159,13 +159,13 @@ If your Macs have different versions, the older one never puts its version on th
 
 ## What each key does
 
-- **Audio** starts or stops macOS Dictation in the app. For Skydive it sends Control+Space, its default shortcut.
+- **Audio** starts or stops macOS Dictation in the app. For Skydive it presses Skydive's own microphone button, and opens Skydive first if it is hidden. Press again to mute.
 - **YES** clicks a visible approval button such as "Allow once". With no button, it replies "Yes" if the message box is empty. It never sends a drafted message. In a terminal it answers a yes/no prompt. If there is none, it sends "yes" to Claude Code or Codex, or to a program whose last line is a question. It does nothing at a shell prompt, where `yes` is a command that never ends.
 - **Dial quick press** clicks the app's Send button, or presses Return, and says "Sent" only once the box has emptied. It never approves anything. It does nothing in code editors or Skydive.
-- **NO** clicks Deny or similar, or replies "No". In a terminal it works like YES and sends "no". It also deletes:
+- **NO** clicks Deny or similar, or replies "No". It does nothing in Skydive, where only Stop stops it. In a terminal it works like YES and sends "no". It also deletes:
   - **While you are recording,** it stops and throws away what you just said. Text you had before stays.
   - **With a message in the box,** press it twice within 5 seconds to delete the message.
-- **STOP** ends the recording if Audio is listening, and keeps your words. Otherwise it clicks Stop, or sends Esc. In a terminal it sends Esc to Claude Code, or Ctrl+C to an ordinary command.
+- **STOP** ends the recording if Audio is listening, and keeps your words. Otherwise it clicks Stop, or sends Esc. In a terminal it sends Esc to Claude Code, or Ctrl+C to an ordinary command. In Skydive it always clicks Stop Skydive, even while Skydive is listening.
 
 YES never clicks "Always allow" or "Allow for this session". It only looks in the front window, except for Skydive, which floats above other apps. In code editors, keys only click buttons and never type.
 
@@ -282,7 +282,6 @@ Muse does not officially share this picture. If an update moves it, the Car Thin
 
 - It finds buttons such as Allow by their names, in English and Chinese. If your AI app uses another language, add its button names under **Edit Buttons**. Audio may not start Dictation on a Mac set to another language.
 - Nocturne's music features are off while The Ai Thing is showing.
-- Control+Space is also a macOS shortcut for switching input sources. If you use it for that, change Skydive's shortcut in ChatGPT and under **Edit Buttons**.
 - The app is signed only for local use. After a rebuild, macOS may need Accessibility switched off and on again.
 - Web versions of AI apps in a browser support Audio only.
 

@@ -18,6 +18,7 @@ final class Actor {
     let space = HeldSpace()
 
     var looked = Date.distantPast, seen = false
+    var ear = (at: Date.distantPast, on: false)   // whether an overlay such as Skydive hears you
 
     // A written message goes only after a second No, and only if it has not changed since the first.
     var doomed: (app: String, text: String, until: Date)?
@@ -29,7 +30,7 @@ final class Actor {
     // Dictation belongs to the app it was started in, even if you switch away.
     var dictating: (app: AXUIElement, name: String, who: Set<pid_t>)?
 
-    private func running(_ a: AIApp) -> NSRunningApplication? {
+    func running(_ a: AIApp) -> NSRunningApplication? {
         a.bundleIds.lazy.flatMap { NSRunningApplication.runningApplications(withBundleIdentifier: $0) }.first
     }
 
@@ -60,12 +61,11 @@ final class Actor {
     }
 
     /// The row on the Car Thing: every open app, then closed ones while there is room, always in the same order.
-    /// An overlay such as Skydive is part of another app, so it cannot be opened by itself.
     static func row(_ apps: [AIApp], open: Set<String>, installed: (AIApp) -> Bool, room: Int = 7) -> [AIApp] {
         var left = room - apps.filter { open.contains($0.id) }.count
         return apps.filter { a in
             if open.contains(a.id) { return true }
-            guard left > 0, a.overlay != true, installed(a) else { return false }
+            guard left > 0, installed(a) else { return false }
             left -= 1
             return true
         }
@@ -94,7 +94,7 @@ final class Actor {
     /// A tap on an icon opens that app, or brings it to the front with a window if it is open already.
     /// `failed` gets the reason, on the main thread.
     func show(_ id: String, failed: @escaping (String) -> Void) {
-        guard !dryRun, let a = row().first(where: { $0.app.id == id }), a.app.overlay != true else { return }   // an overlay is always in front
+        guard !dryRun, let a = row().first(where: { $0.app.id == id }), a.app.overlay != true || a.process == nil else { return }   // an open overlay is always in front
         guard let url = a.process?.bundleURL ?? place(a.app) else { return failed("\(a.app.name) is not on this Mac") }
         let name = a.app.name
         NSWorkspace.shared.openApplication(at: url, configuration: .init()) { _, e in
@@ -111,10 +111,16 @@ final class Actor {
         locked = ids[(i + dir + ids.count) % ids.count]
     }
 
+    /// An overlay with nothing set for No, such as Skydive. You can give it something under Edit Buttons.
+    static func ignoresNo(_ a: AIApp) -> Bool { a.overlay == true && (a.actions["no"] ?? []).isEmpty }
+
     func perform(_ act: String) -> Outcome {
         if act == "audio_end" { return dryRun ? Outcome(ok: true, text: "Stopped listening") : stopAudio() }
+        let here = target()
+        if act == "no", let a = here, Self.ignoresNo(a) { return Outcome(ok: true, text: "No does nothing in \(a.name)") }
         // While you are talking, Stop ends the recording and nothing else. The next press stops the AI.
-        if act == "stop", !dryRun, space.isDown || recordingNow { return stopAudio() }
+        // In an overlay such as Skydive, Stop always stops the AI.
+        if act == "stop", here?.overlay != true, !dryRun, space.isDown || recordingNow { return stopAudio() }
         // No throws the recording away, unless this app is asking something: then it stops it and answers no.
         if act == "no", !dryRun, space.isDown || recordingNow {
             if let id = target()?.id, asking?().contains(id) == true {
@@ -124,8 +130,9 @@ final class Actor {
         }
         if act != "no" { doomed = nil }
         // Another app is asking: show its question first. Only the next Yes or No answers it.
-        if act == "yes" || act == "no", !dryRun, let id = asking?().sorted().first, !(asking?().contains(target()?.id ?? "") ?? false),
-           let a = open().first(where: { $0.app.id == id }) {
+        if act == "yes" || act == "no", !dryRun, !(asking?().contains(here?.id ?? "") ?? false),
+           let a = open().first(where: { o in asking?().contains(o.app.id) == true && !(act == "no" && Self.ignoresNo(o.app)) }) {
+            let id = a.app.id
             locked = id
             AX.wake(a.process.processIdentifier)
             a.process.activate()
@@ -172,6 +179,7 @@ final class Actor {
             if act == "yes" || act == "no", Waiting.numbered(t), let o = answer(act, app, ax) { return o }
         }
         if app.overlay != true { waitUntilReadable(ax, proc.processIdentifier, app) }
+        if act == "audio", app.overlay == true, let names = app.actions[act]?.first?.click { return talk(names, app, proc) }
         for r in app.actions[act] ?? [] { if let o = run(r, app, ax) { return o } }
         return Outcome(ok: false, text: ["yes": "Nothing to approve in \(app.name)", "no": "Nothing to decline in \(app.name)",
                                          "stop": "Nothing to stop in \(app.name)", "send": "Nothing to send in \(app.name)"][act] ?? "Nothing to do in \(app.name)")

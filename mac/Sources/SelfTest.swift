@@ -43,7 +43,20 @@ func selfTest() -> Bool {
 
     let all = Config.standard.apps, ids = { (open: Set<String>, has: Set<String>) in Actor.row(all, open: open, installed: { has.contains($0.id) }).map(\.id) }
     check(ids(["chatgpt", "skydive"], ["claude", "terminal"]) == ["claude", "chatgpt", "skydive", "terminal"], "shows closed apps in their usual place")
-    check(ids(["terminal"], ["skydive"]) == ["terminal"], "a closed overlay is not offered")
+    check(ids(["terminal"], ["skydive"]) == ["skydive", "terminal"], "a closed overlay can be opened too")
+    check(Set(all.flatMap(\.bundleIds)).count == all.flatMap(\.bundleIds).count, "no two apps share a process, so keys reach the right one")
+    check(Ear.judge(["Stop Skydive", "Speak to Skydive"], mic: false) == .off, "Skydive is open but does not listen")
+    check(Ear.judge(["Stop Skydive", "Unmute microphone"], mic: true) == .off, "muted is off, even if the microphone stays open")
+    check(Ear.judge(["Stop Skydive", "Mute microphone"], mic: false) == .on, "Skydive listens")
+    check(Ear.judge(["Stop Skydive", "Cancel voice connection"], mic: true) == .starting, "Skydive's voice is starting")
+    check(Ear.judge([], mic: false) == .hidden && Ear.judge(["Stop Skydive"], mic: true) == .on, "without a known button, the microphone decides")
+    if let sky = all.first(where: { $0.id == "skydive" }), let gpt = all.first(where: { $0.id == "chatgpt" }) {
+        check(Watcher.judge(buttons: ["Stop Skydive", "Speak to Skydive"], stop: Watcher.stops(sky)) == .idle, "an open Skydive is not always working")
+        check(Watcher.judge(buttons: ["Stop Skydive", "Allow"], stop: Watcher.stops(sky)) == .needs, "Skydive asks for an answer")
+        check(all.filter(Actor.ignoresNo).map(\.id) == ["skydive"], "No does nothing in Skydive, and still works everywhere else")
+        check(sky.actions["stop"]?.count == 1 && Match.best(sky.actions["stop"]?.first?.click ?? [], in: ["Speak to Skydive", "Stop Skydive"]) == 1, "Stop presses Skydive's own Stop button")
+        check(Watcher.judge(buttons: ["Stop"], stop: Watcher.stops(gpt)) == .working, "other apps still show work")
+    }
     let every = Set(all.map(\.id))
     check(ids([], every).count == 7 && ids(["vscode"], every).contains("vscode") && ids(every, every).count == all.count, "closed apps never push out open ones")
 

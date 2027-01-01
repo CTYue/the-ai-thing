@@ -105,7 +105,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// The AI apps on this Mac that are pressed with Accessibility. Terminal has a line of its own.
     private func aiApps() -> [(name: String, bundle: String)] {
-        actor.config.apps.filter { $0.overlay != true && $0.id != "terminal" }.compactMap { a in
+        actor.config.apps.filter { $0.id != "terminal" }.compactMap { a in
             actor.place(a).flatMap { Bundle(url: $0)?.bundleIdentifier }.map { (a.name, $0) }
         }
     }
@@ -561,7 +561,7 @@ extension Data {
 }
 
 if CommandLine.arguments.contains("--self-test") { exit(selfTest() ? 0 : 1) }
-if CommandLine.arguments.contains("--inspect") { inspect(); exit(0) }
+if CommandLine.arguments.contains("--inspect") { if CommandLine.arguments.contains("overlays") { inspectOverlays() } else { inspect() }; exit(0) }
 if CommandLine.arguments.contains("--update") { updateFromCommandLine() }
 if let i = CommandLine.arguments.firstIndex(of: "--setup-pictures"), CommandLine.arguments.count > i + 1 { setupPictures(CommandLine.arguments[i + 1]) }
 if CommandLine.arguments.contains("--link") { linkFromCommandLine() }

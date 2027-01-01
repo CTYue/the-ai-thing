@@ -19,6 +19,9 @@ final class Watcher {
         return Match.best(stop, in: buttons) != nil ? .working : .idle
     }
 
+    /// What in an app means it is working. An overlay such as Skydive shows its Stop button even when it has nothing to do.
+    static func stops(_ a: AIApp) -> [String] { a.overlay == true ? [] : (a.actions["stop"] ?? []).flatMap { $0.click ?? [] } }
+
     static func judge(screen: String, app: AIApp) -> Busy {
         let t = Match.tail(screen)
         if !Waiting.numbered(screen), (app.actions["yes"] ?? []).contains(where: { r in r.when.map { Match.regex($0, t) } ?? false }) { return .needs }
@@ -43,6 +46,9 @@ final class Watcher {
         return w
     }
 
+    /// An overlay's windows are panels, which macOS leaves out of the usual list.
+    private static func panels(_ pid: pid_t) -> [AXUIElement] { AX.children(AX.app(pid)).filter { AX.text($0, kAXRoleAttribute) == kAXWindowRole } }
+
     private func round(after s: Double) { DispatchQueue.main.asyncAfter(deadline: .now() + s) { [weak self] in self?.lookAtAll() } }
 
     private func lookAtAll() {
@@ -55,9 +61,10 @@ final class Watcher {
             guard let self else { return }
             let began = Date()
             self.windows = self.windows.filter { w in apps.contains { $0.pid == w.key } }
-            for a in apps where a.bundle != TerminalApp.bundle && a.app.overlay != true {
-                AX.wake(a.pid)
-                let names = AX.buttons(in: self.allWindows(a.pid), seconds: 1.5).flatMap(\.1)
+            for a in apps where a.bundle != TerminalApp.bundle {
+                let overlay = a.app.overlay == true
+                if !overlay { AX.wake(a.pid) }
+                let names = AX.buttons(in: overlay ? Self.panels(a.pid) : self.allWindows(a.pid), seconds: 1.5).flatMap(\.1)
                 if Self.judge(buttons: names, stop: []) == .needs { asks.insert(a.app.id) }
                 // Learn wording we do not know yet. Each label is noted once.
                 for n in names where n.count < 40 && Match.regex("(?i)\\b(allow|approve|deny)\\b", n) && self.hinted.insert(a.app.id + n).inserted {
@@ -86,10 +93,10 @@ final class Watcher {
             settle(TerminalApp.text(visibleOnly: true).map { Self.judge(screen: $0, app: t.app) } ?? .idle, t.app.id)
             return again(after: 1)
         }
-        let stop = (t.app.actions["stop"] ?? []).flatMap { $0.click ?? [] }
+        let stop = Self.stops(t.app)
         queue.async { [weak self] in
             let began = Date(), ax = AX.app(t.pid)
-            let roots = t.app.overlay == true ? AX.children(ax).filter { AX.text($0, kAXRoleAttribute) == kAXWindowRole }
+            let roots = t.app.overlay == true ? Self.panels(t.pid)
                 : (AX.element(ax, kAXFocusedWindowAttribute) ?? AX.element(ax, kAXMainWindowAttribute)).map { [$0] } ?? []
             let r = Self.judge(buttons: AX.buttons(in: roots, seconds: 1.5).flatMap(\.1), stop: stop)
             let took = Date().timeIntervalSince(began)
