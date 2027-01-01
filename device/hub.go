@@ -11,11 +11,12 @@ const linkTimeout = 13 * time.Second
 
 type msg map[string]any
 
-// link is one transport. Only a peer holding the shared secret can make it live.
+// link is one connection. Only a Mac whose key is here can make it live.
 type link struct {
 	name    string
 	write   func([]byte) error
-	pending *session
+	pending map[string]*session // one for each Mac it could be
+	mac     string              // whose key opened it
 	live    *session
 	seen    time.Time
 	greeted bool // told which pictures are already here
@@ -25,7 +26,7 @@ type hub struct {
 	listening bool
 	onListen  func(bool)
 	mu        sync.Mutex
-	secret    []byte
+	macs      macs
 	links     []*link
 	state     msg
 	icons     map[string][]byte
@@ -42,10 +43,15 @@ type hub struct {
 	artNext   int
 	subs      map[chan []byte]bool
 	onLost    func(string)
+	onLive    func(string) // a Mac has connected, and others could too
 }
 
 func newHub(secret []byte) *hub {
-	return &hub{secret: secret, subs: map[chan []byte]bool{}, state: msg{}, icons: map[string][]byte{}}
+	m := macs{all: map[string]*mac{}}
+	if secret != nil {
+		m.all[macID(secret)] = &mac{secret: secret}
+	}
+	return &hub{macs: m, subs: map[chan []byte]bool{}, state: msg{}, icons: map[string][]byte{}}
 }
 
 func (h *hub) addLink(name string, write func([]byte) error) *link {
@@ -73,15 +79,22 @@ func (h *hub) receive(l *link, f []byte) {
 	defer h.mu.Unlock()
 	if isHello(f) {
 		var reply []byte
-		l.pending, reply = accept(h.secret, f)
+		l.pending, reply = accept(h.macs.all, f)
 		_ = l.write(reply)
 		return
 	}
 	var p []byte
 	err := errFrame
-	if l.pending != nil {
-		if p, err = l.pending.open(f); err == nil {
-			l.live, l.pending, l.greeted = l.pending, nil, false
+	for id, s := range l.pending {
+		if p, err = s.open(f); err == nil && h.macs.all[id] != nil {
+			l.live, l.pending, l.mac, l.greeted = s, nil, id, false
+			if h.macs.used == "" {
+				h.macs.use(id)
+			}
+			if h.onLive != nil && len(h.macs.all) > 1 {
+				h.onLive(l.name)
+			}
+			break
 		}
 	}
 	if err != nil && l.live != nil {
@@ -100,21 +113,18 @@ func (h *hub) receive(l *link, f []byte) {
 
 func (h *hub) handleLocked(l *link, m msg) {
 	h.up.linked = true
+	name, _ := m["mac"].(string)
+	if !l.greeted && name != "" {
+		now, _ := m["now"].(float64)
+		h.macs.met(l.mac, name, int64(now))
+	}
+	if h.macLocked(l, m) {
+		l.greeted = true
+		return
+	}
 	switch m["t"] {
 	case "ping":
-		m := msg{"t": "pong"}
-		keys := append(h.iconKeysLocked(), h.pics.keys()...)
-		if h.wall != nil {
-			keys = append(keys, h.wallKey)
-		}
-		if !l.greeted && len(keys) > 0 {
-			m["have"] = keys
-		}
-		if !l.greeted && h.up.web != "" {
-			m["about"] = h.up.about()
-		}
-		l.greeted = true
-		h.sendLocked(l, m)
+		h.pongLocked(l, name != "")
 	case "state":
 		h.state, h.stateAt = m, time.Now()
 		h.tidyPicturesLocked()
@@ -175,6 +185,26 @@ func (h *hub) handleLocked(l *link, m msg) {
 	}
 }
 
+// pongLocked answers the heartbeat. The first one says what is already here.
+func (h *hub) pongLocked(l *link, knows bool) {
+	m := msg{"t": "pong"}
+	keys := append(h.iconKeysLocked(), h.pics.keys()...)
+	if h.wall != nil {
+		keys = append(keys, h.wallKey)
+	}
+	if !l.greeted && len(keys) > 0 {
+		m["have"] = keys
+	}
+	if !l.greeted && h.up.web != "" {
+		m["about"] = h.up.about()
+	}
+	if !l.greeted && knows {
+		m["macs"] = h.macs.list()
+	}
+	l.greeted = true
+	h.sendLocked(l, m)
+}
+
 func (h *hub) sendLocked(l *link, m msg) bool {
 	b, err := json.Marshal(m)
 	return err == nil && l.write(l.live.seal(b)) == nil
@@ -183,7 +213,7 @@ func (h *hub) sendLocked(l *link, m msg) bool {
 func (h *hub) activeLocked() *link {
 	var best *link
 	for _, l := range h.links {
-		if l.live != nil && time.Since(l.seen) < linkTimeout && (best == nil || l.name == "usb") {
+		if l.live != nil && l.mac == h.macs.used && time.Since(l.seen) < linkTimeout && (best == nil || l.name == "usb") {
 			best = l
 		}
 	}
@@ -245,9 +275,10 @@ func (h *hub) snapshotLocked() msg {
 		if song, ok := m["media"].(map[string]any); ok {
 			c := msg{"age": time.Since(h.stateAt).Milliseconds()}
 			for k, v := range song {
-				if k != "art" || v == h.artKey {
-					c[k] = v
+				if k == "art" && v != h.artKey || k == "icon" && !h.hasIconLocked(v) {
+					continue // still on its way
 				}
+				c[k] = v
 			}
 			m["media"] = c
 		}

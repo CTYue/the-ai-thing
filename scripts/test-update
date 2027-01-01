@@ -75,7 +75,7 @@ make() {
 import re, sys
 d, title, extra = sys.argv[1:]
 p = d + "/web/index.html"; s = open(p).read(); s, n = re.subn(r"<title>.*?</title>", f"<title>{title}</title>", s, count=1); assert n == 1; open(p, "w").write(s)
-if extra: p = d + "/main.go"; s = open(p).read(); a = "	b, err := os.ReadFile(filepath.Join(*dir, \"secret\"))\n"; assert s.count(a) == 1; open(p, "w").write(s.replace(a, extra + a))
+if extra: p = d + "/main.go"; s = open(p).read(); a = "	h := newHub(nil)\n	if err"; assert s.count(a) == 1; open(p, "w").write(s.replace(a, extra + a))
 P
   (cd "$T/src-$1" && go build -trimpath -ldflags="-s -w -X main.code=$2" -o "$T/$1" .)
   mkdir "$T/pack-$1"; "$T/$1" -pack "$T/pack-$1" "$T/$1"

@@ -41,6 +41,11 @@ enum TerminalApp {
     }
 
     /// Asks for permission up front, off the main thread because it waits for the answer.
+    /// 0 is allowed, -1743 is refused. macOS cannot tell while Terminal is closed. Not on the main thread: it can be slow.
+    static func permission() -> OSStatus {
+        AEDeterminePermissionToAutomateTarget(NSAppleEventDescriptor(bundleIdentifier: bundle).aeDesc, typeWildCard, typeWildCard, false)
+    }
+
     static func askPermission() {
         guard !NSRunningApplication.runningApplications(withBundleIdentifier: bundle).isEmpty else { return }
         DispatchQueue.global().async {

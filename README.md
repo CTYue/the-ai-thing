@@ -48,12 +48,14 @@ Running over Bluetooth, on a rainy evening:
 
 This is an early personal project, tested with one Car Thing and one Mac (Apple silicon, macOS 27). The device froze once during development and the cause is unknown. Use it at your own risk.
 
-## Install
+## Get started
 
 You need:
 
 - A Spotify Car Thing and a USB **data** cable. Some cables only charge.
 - A Mac with Apple silicon and macOS 15 or later. Only macOS 27 has been tested.
+
+You need the cable only once. After that it works over Bluetooth.
 
 ### 1. Put Nocturne on the Car Thing
 
@@ -63,86 +65,57 @@ Follow [Nocturne's install page](https://usenocturne.com/install) and flash the 
 
 When it is done, the Car Thing shows Nocturne's own screen. You do not need Nocturne's phone app or a subscription for The Ai Thing.
 
-### 2. Download and build
+### 2. Download the app
 
-Open Terminal on your Mac and install Apple's command line tools, if you do not have them yet:
+1. Download **The-AiThing.dmg** from the [latest release](https://github.com/CTYue/the-ai-thing/releases/latest).
+2. Open it and drag **The AiThing** onto **Applications**.
+3. Open The AiThing from your Applications folder.
 
-```bash
-xcode-select --install
-```
+macOS blocks it the first time, because the app is not checked by Apple. To allow it, close the message, open **System Settings > Privacy & Security**, scroll down to the line about The AiThing and click **Open Anyway**. You do this once for each version you download.
 
-When that has finished:
+### 3. Follow the setup window
 
-```bash
-git clone https://github.com/CTYue/the-ai-thing.git
-cd the-ai-thing
-scripts/build
-```
+The window opens by itself the first time, and each step turns green when it is done:
 
-The first build also downloads Go into the project folder. It ends with `Built build/The AiThing.app and build/the-ai-thing`.
+<img src="docs/screenshots/setup.png" width="480" alt="The setup window: three steps are done, and the fourth explains how to allow Accessibility, your AI apps, Bluetooth and Dictation">
 
-### 3. Install on the Car Thing
+1. **Plug it into this Mac.** Straight into the Mac, not through a hub. Choose **Allow** if macOS asks about your local network.
+2. **Check for Nocturne.** This happens by itself.
+3. **Install and give this Mac a key.** Click **Install** and wait about a minute. It does not change Nocturne's firmware: it adds a folder and a start setting under `/opt/nocturne`.
+4. **Allow what it needs.** The window explains each one:
 
-1. Plug the Car Thing straight into the Mac, not through a hub, and wait for Nocturne to start.
-2. Run:
-
-```bash
-scripts/install-device
-```
-
-The four keys appear within about 20 seconds. This step also pairs the Car Thing with this Mac, so it needs USB. It does not change Nocturne's firmware: it adds a folder and a start setting under `/opt/nocturne`.
-
-### 4. Install the Mac app
-
-```bash
-cp -R "build/The AiThing.app" /Applications/
-open "/Applications/The AiThing.app"
-```
-
-A keyboard icon appears in the menu bar. Allow these when macOS asks:
-
-| Permission | Needed for |
+| Item | Needed for |
 |---|---|
 | Accessibility | Pressing buttons in your AI apps. Required |
-| Local Network | The USB connection. Required |
-| Bluetooth | Working without the USB cable |
-| Automation (Terminal) | Claude Code in Terminal |
+| Your AI apps | macOS 27.3 and later ask about each one separately. Required |
+| Bluetooth | Working without the USB cable. Required |
+| Dictation | Turning your voice into text for Audio. Required |
+| Terminal | Claude Code in Terminal. Optional |
 | Location | Local weather in the background. Optional |
 
-On macOS 27.3 and later, macOS may ask about each AI app separately, the first time you press a button for it. Allow it, then press again.
+5. **Move it to a charger.** It restarts and connects over Bluetooth by itself within a minute or two. There is no pairing step in System Settings.
 
-Then turn on **Dictation** in System Settings > Keyboard, so Audio works.
+### 4. Try it
 
-### 5. Check that it works
+Open an AI app, click in its message box, press Audio and say something. Press the dial to send it.
 
-Click the menu bar icon. It should say **Connected over USB**. Open an AI app, press Audio and say something.
-
-To use Bluetooth, plug the Car Thing into a charger instead of the Mac. It restarts and connects by itself within a minute or two. There is no pairing step in System Settings. USB is used whenever both are available.
+The app lives in the menu bar: look for the keyboard icon. **Set Up an AI Thing…** opens the setup window again. USB is used whenever both are available.
 
 ### If something goes wrong
 
 | Problem | Try |
 |---|---|
-| "Your Mac does not see the Car Thing over USB" | Use another cable or port, plug straight into the Mac, and wait a minute for it to start |
-| "This does not look like a Car Thing running Nocturne 4.1" | Install or update Nocturne first (step 1) |
-| The keys show, but the Mac app says "Looking for the AI Thing" | Allow Local Network and Bluetooth in System Settings > Privacy & Security, then run `scripts/install-device` again |
+| The setup window keeps "Looking for it" | Use another cable or port, plug straight into the Mac, and wait a minute for it to start. Without Nocturne it is not found either (step 1) |
+| The keys show, but the Mac app says "Looking for the AI Thing" | Allow Local Network and Bluetooth in System Settings > Privacy & Security, then choose **Set Up an AI Thing…** |
 | Yes, No and Stop do nothing | Switch The AiThing off and on under Privacy & Security > Accessibility |
 | Audio does not start | Turn on Dictation, and click once in the AI app's message box |
 | The screen is frozen | Unplug the Car Thing and plug it back in |
 
-`scripts/device-mode status` shows what the Car Thing is doing. The Mac app's log is `~/Library/Logs/The AiThing.log`.
+The Mac app's log is `~/Library/Logs/The AiThing.log`.
 
 ### Update
 
-Quit The AiThing from its menu, then:
-
-```bash
-git pull
-scripts/build
-rm -rf "/Applications/The AiThing.app"
-cp -R "build/The AiThing.app" /Applications/
-open "/Applications/The AiThing.app"
-```
+Quit The AiThing from its menu, download the new version and drag it onto Applications again. Your settings stay.
 
 If the Car Thing needs the update too, the menu shows **Update the AI Thing**. Click it. No cable is needed:
 
@@ -153,12 +126,20 @@ If the Car Thing needs the update too, the menu shows **Update the AI Thing**. C
 
 You can keep using the buttons, though they answer more slowly over Bluetooth. If the connection drops, the update goes on where it stopped. The Car Thing restarts The Ai Thing in a quiet moment and goes back to the version before if the new one does not come up. It takes updates only from the Mac it is paired with.
 
-If the menu says "connect it by USB once", your Car Thing has a version from before this feature: run `scripts/install-device`. The same goes for changes to `device/run` or `device/kiosk-env`. Nocturne itself is never changed.
+If the menu says "connect it by USB once", your Car Thing has a version from before this feature: choose **Set Up an AI Thing…** with the cable connected. Nocturne itself is never changed.
+
+### More than one Mac
+
+You can set up 5 Macs. Each has its own key, so adding one never disconnects another. On the new Mac, do steps 2 and 3 above. That Mac then uses it.
+
+The Ai Thing listens to one Mac at a time. To switch, click the menu bar icon on the Mac you want and choose **Use It on This Mac**. If it is not found, choose **Stop Using It on This Mac** on the other one first. **Connected Computers…** shows all of them and can remove one, also to make room for another.
+
+If your Macs have different versions, the older one never puts its version on the Car Thing.
 
 ### Go back or remove
 
-- **Nocturne for now:** hold M, the fifth button on top, for 2 seconds. `scripts/device-mode keys` brings The Ai Thing back.
-- **Remove it:** run `scripts/uninstall-device` over USB, then move the Mac app to the Trash. Nocturne stays.
+- **Nocturne for now:** hold M, the fifth button on top, for 2 seconds. To bring The Ai Thing back, run `scripts/device-mode keys` over USB (see [Build it yourself](#build-it-yourself)).
+- **Remove it:** run `scripts/uninstall-device` over USB (see [Build it yourself](#build-it-yourself)), then move the Mac app to the Trash. Nocturne stays.
 
 ## Controls
 
@@ -170,7 +151,7 @@ If the menu says "connect it by USB once", your Car Thing has a version from bef
 | Dial hold | Talk while holding, stops when you let go |
 | Swipe left or right | Switch the bottom panel between what is playing and your AI apps. Start anywhere except on Audio |
 | Dial turn | Sound volume of your Mac, for every app and on both sides |
-| Tap an AI app | Choose it for the keys. Auto follows the front app |
+| Tap an AI app | Open it, or bring it to the front, and choose it for the keys. Dimmed apps are not open yet. Auto follows the front app |
 | Back (below the dial) | Switch between what is playing and your AI apps, like a swipe |
 | Back (hold 1 second) | Auto: follow the front app |
 | M (tap) | Change screen brightness |
@@ -178,13 +159,13 @@ If the menu says "connect it by USB once", your Car Thing has a version from bef
 
 ## What each key does
 
-- **Audio** starts or stops macOS Dictation in the app. For Skydive it sends Control+Space, its default shortcut.
+- **Audio** starts or stops macOS Dictation in the app. For Skydive it presses Skydive's own microphone button, and opens Skydive first if it is hidden. Press again to mute.
 - **YES** clicks a visible approval button such as "Allow once". With no button, it replies "Yes" if the message box is empty. It never sends a drafted message. In a terminal it answers a yes/no prompt. If there is none, it sends "yes" to Claude Code or Codex, or to a program whose last line is a question. It does nothing at a shell prompt, where `yes` is a command that never ends.
 - **Dial quick press** clicks the app's Send button, or presses Return, and says "Sent" only once the box has emptied. It never approves anything. It does nothing in code editors or Skydive.
-- **NO** clicks Deny or similar, or replies "No". In a terminal it works like YES and sends "no". It also deletes:
+- **NO** clicks Deny or similar, or replies "No". It does nothing in Skydive, where only Stop stops it. In a terminal it works like YES and sends "no". It also deletes:
   - **While you are recording,** it stops and throws away what you just said. Text you had before stays.
   - **With a message in the box,** press it twice within 5 seconds to delete the message.
-- **STOP** ends the recording if Audio is listening, and keeps your words. Otherwise it clicks Stop, or sends Esc. In a terminal it sends Esc to Claude Code, or Ctrl+C to an ordinary command.
+- **STOP** ends the recording if Audio is listening, and keeps your words. Otherwise it clicks Stop, or sends Esc. In a terminal it sends Esc to Claude Code, or Ctrl+C to an ordinary command. In Skydive it always clicks Stop Skydive, even while Skydive is listening.
 
 YES never clicks "Always allow" or "Allow for this session". It only looks in the front window, except for Skydive, which floats above other apps. In code editors, keys only click buttons and never type.
 
@@ -261,13 +242,13 @@ For a picture that stays, `scripts/set-wallpaper photo.jpg` puts one on the Car 
 
 ## When your Mac is locked
 
-When your Mac is locked or asleep, the keys turn grey and lose their names, and the panel shows only the time, the date and the weather. Your song's name, your apps and "Answer me" are hidden, and nobody can answer an AI or talk to it. Unlock your Mac and everything comes back.
+When your Mac is locked or asleep, the keys turn grey and lose their names, and the panel shows only the time, the date and the weather. Your apps and "Answer me" are hidden, and nobody can answer an AI or talk to it. Unlock your Mac and everything comes back.
 
 | Locked | Locked, with music |
 |---|---|
-| ![Grey keys without names, and a panel with the time, the date and the weather](docs/screenshots/locked.jpg) | ![The first three grey keys show previous, pause and next; the fourth is faded](docs/screenshots/locked-music.jpg) |
+| ![Grey keys without names, and a panel with the time, the date and the weather](docs/screenshots/locked.jpg) | ![The first three grey keys show previous, pause and next; the fourth shows the cover, song and artist](docs/screenshots/locked-music.jpg) |
 
-Music still works while your Mac is locked:
+Music still works while your Mac is locked. The fourth key shows what is playing: its cover, name and artist, and the logo of the app that plays it. **Anyone near it can read this**, also the title of a video in your browser. To keep it private, click The AiThing icon in the Mac menu bar and turn off **Show What's Playing When Locked**. The music keys still work.
 
 | On The Ai Thing | What it does while locked |
 |---|---|
@@ -299,10 +280,31 @@ Muse does not officially share this picture. If an update moves it, the Car Thin
 
 ## Known limits
 
+- It finds buttons such as Allow by their names, in English and Chinese. If your AI app uses another language, add its button names under **Edit Buttons**. Audio may not start Dictation on a Mac set to another language.
 - Nocturne's music features are off while The Ai Thing is showing.
-- Control+Space is also a macOS shortcut for switching input sources. If you use it for that, change Skydive's shortcut in ChatGPT and under **Edit Buttons**.
 - The app is signed only for local use. After a rebuild, macOS may need Accessibility switched off and on again.
 - Web versions of AI apps in a browser support Audio only.
+
+## Build it yourself
+
+You only need this to change The Ai Thing, or for the scripts above. Install Apple's command line tools with `xcode-select --install`, then:
+
+```bash
+git clone https://github.com/CTYue/the-ai-thing.git
+cd the-ai-thing
+scripts/build
+cp -R "build/The AiThing.app" /Applications/
+open "/Applications/The AiThing.app"
+```
+
+The first build also downloads Go into the project folder. Quit The AiThing and remove the old copy from Applications before you copy a new one.
+
+| Script | Does |
+|---|---|
+| `scripts/install-device` | The same as **Install** in the setup window |
+| `scripts/uninstall-device` | Removes The Ai Thing from the Car Thing |
+| `scripts/device-mode keys`, `nocturne` or `status` | Switches between the two, or shows what the Car Thing is doing |
+| `scripts/make-dmg` | Packs the app for a release |
 
 ## How it works
 
@@ -310,7 +312,7 @@ Muse does not officially share this picture. If an update moves it, the Car Thin
 
 `device/` is a Go program that serves the screen and carries presses. It is started by Nocturne's `kiosk-env` hook, so the firmware is not modified. If it does not start, Nocturne loads as normal. It also marks each boot as good, which Nocturne's own page normally does; without that the bootloader would roll back after three starts.
 
-`mac/` is a Swift menu bar app. Both links use AES-256-GCM with a key copied over USB during install and stored in `~/.config/the-ai-thing/secret`. Presses made while disconnected are dropped, never sent later.
+`mac/` is a Swift menu bar app. Both links use AES-256-GCM with a key that each Mac copies over USB during install and keeps in `~/.config/the-ai-thing/secret`. Presses made while disconnected are dropped, never sent later.
 
 ## Credits and license
 

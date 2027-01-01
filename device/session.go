@@ -16,7 +16,7 @@ import (
 //	device -> Mac  "AK1" + 16 random bytes
 //	then, both ways, 8-byte counter + AES-256-GCM(JSON)
 //
-// Keys derive from the secret copied during install plus both random values, so
+// Keys derive from the secret of that Mac, copied during install, plus both random values, so
 // a recorded button press cannot be replayed into a later session.
 const magic = "AK1"
 
@@ -45,13 +45,17 @@ func derive(secret []byte, label string, cn, dn []byte) cipher.AEAD {
 
 func isHello(f []byte) bool { return len(f) == 19 && string(f[:3]) == magic }
 
-func accept(secret, hello []byte) (*session, []byte) {
+// accept answers a hello. It does not say which Mac it is, so there is one session to try for each.
+func accept(all map[string]*mac, hello []byte) (map[string]*session, []byte) {
 	dn := make([]byte, 16)
 	if _, err := rand.Read(dn); err != nil {
 		panic(err)
 	}
 	cn := hello[3:]
-	s := &session{in: derive(secret, "mac", cn, dn), out: derive(secret, "dev", cn, dn)}
+	s := map[string]*session{}
+	for id, m := range all {
+		s[id] = &session{in: derive(m.secret, "mac", cn, dn), out: derive(m.secret, "dev", cn, dn)}
+	}
 	return s, append([]byte(magic), dn...)
 }
 

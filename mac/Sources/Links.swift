@@ -73,6 +73,16 @@ class Link {
     let name: String
     var onMessage: ((Link, Message) -> Void)?
     var onChange: (() -> Void)?
+    /// Another Mac uses the Car Thing now. Gets its name.
+    var onElsewhere: ((String) -> Void)?
+    /// Leaves the Car Thing, and the air, to another Mac until you want it back.
+    var paused = false { didSet { if paused, !oldValue { drop() } } }
+    /// You chose this Mac, so ask for it as soon as there is a connection.
+    var claim = false
+    /// It answered but does not know this Mac's key.
+    private(set) var stranger = false
+    var myName = KnownMac.myName
+    private var complained = false
     private let secret: Data
     private var cn = Data()
     private var session: Session?
@@ -92,6 +102,7 @@ class Link {
     func hello() {
         cn = Data((0..<16).map { _ in UInt8.random(in: 0...255) })
         session = nil
+        complained = false
         heard = Date()
         write(Session.magic + cn)
     }
@@ -101,7 +112,7 @@ class Link {
             if session == nil {
                 guard f.count == 19, f.prefix(3) == Session.magic else { return }
                 session = Session(secret: secret, cn: cn, dn: Data(f.suffix(16)))
-                send(["t": "ping"])
+                ping()
                 return
             }
             guard let p = try session?.open(f), let m = try JSONSerialization.jsonObject(with: p) as? Message else { return }
@@ -111,12 +122,26 @@ class Link {
                 let s = heard.timeIntervalSince(a)
                 if s > 1.5 { log(String(format: "%@: slow, %.1f s to answer", name, s)) }
             }
+            stranger = false
+            if let who = m["inuse"] as? String {
+                if claim { claim = false; log("\(name): taking over from \(who)"); return send(["t": "use"]) }
+                log("\(name): in use by \(who)")
+                onElsewhere?(who)
+                return
+            }
             if let a = m["about"] as? Message { about = a }
             if let k = m["have"] as? [String] { has = Set(k) }
-            if !live { live = true; log("\(name): connected"); onChange?() }
+            if !live { live = true; claim = false; log("\(name): connected"); onChange?() }
             onMessage?(self, m)
-        } catch { log("\(name): ignored a frame (\(error)). If this repeats, run scripts/install-device again.") }
+        } catch {
+            // Over Bluetooth, what is meant for another Mac arrives here too.
+            guard !complained else { return }
+            complained = true
+            log("\(name): ignored a frame (\(error)). If this repeats, run scripts/install-device again.")
+        }
     }
+
+    private func ping() { send(["t": "ping", "mac": myName, "now": Int(Date().timeIntervalSince1970)]) }
 
     func send(_ m: Message) {
         if let f = seal(m) { write(f) }
@@ -130,6 +155,9 @@ class Link {
 
     var ready: Bool { session != nil }
 
+    /// Connected, but it never said a word this Mac can read.
+    func unanswered() { if session != nil { stranger = true } }
+
     func closed() {
         session = nil
         asked = nil
@@ -141,7 +169,7 @@ class Link {
     func beat() {
         if session != nil {
             if asked == nil { asked = Date() }
-            send(["t": "ping"])
+            ping()
         }
         if live, Date().timeIntervalSince(heard) > 13 { drop(); closed() }
     }
@@ -168,8 +196,9 @@ final class USBLink: Link {
     }
 
     func tick() {
+        guard !paused else { return }
         if conn != nil {
-            if !live, Date().timeIntervalSince(started) > 5 { drop() }
+            if !live, Date().timeIntervalSince(started) > 5 { unanswered(); drop() }
             return
         }
         guard let (host, port) = Self.deviceAddress() else { return }
@@ -229,9 +258,14 @@ final class BluetoothLink: Link {
     /// USB is preferred, so Bluetooth stays idle while a cable link is up.
     var wanted = true { didSet { if wanted != oldValue { wanted ? scan() : drop() } } }
 
-    override init(name: String, secret: Data) {
+    /// `hold` waits with Bluetooth, and with macOS's question about it, until `begin`.
+    init(name: String, secret: Data, hold: Bool) {
         super.init(name: name, secret: secret)
-        if ProcessInfo.processInfo.environment["AITHING_NO_BLUETOOTH"] == nil {
+        if !hold || CBCentralManager.authorization != .notDetermined { begin() }
+    }
+
+    func begin() {
+        if central == nil, ProcessInfo.processInfo.environment["AITHING_NO_BLUETOOTH"] == nil {
             proxy = BluetoothProxy(self)
             central = CBCentralManager(delegate: proxy, queue: .main)
         }
@@ -247,17 +281,17 @@ final class BluetoothLink: Link {
     }
 
     func scan() {
-        guard wanted, let c = central, c.state == .poweredOn, device == nil, !c.isScanning else { return }
+        guard wanted, !paused, let c = central, c.state == .poweredOn, device == nil, !c.isScanning else { return }
         log("bt: looking for the AI Thing")
         c.scanForPeripherals(withServices: [Self.service])
     }
 
     func tick() {
-        if device == nil { scan() } else if !live, Date().timeIntervalSince(started) > 40 { drop() }
+        if device == nil { scan() } else if !live, Date().timeIntervalSince(started) > 40 { unanswered(); drop() }
     }
 
     func found(_ p: CBPeripheral) {
-        guard wanted, device == nil else { return }
+        guard wanted, !paused, device == nil else { return }
         log("bt: found it, connecting")
         device = p
         started = Date()

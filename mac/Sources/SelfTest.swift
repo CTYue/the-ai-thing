@@ -41,6 +41,25 @@ func selfTest() -> Bool {
     check(Watcher.judge(buttons: ["Stop", "Allow once", "Deny"], stop: Config.stop) == .needs, "a request beats working")
     check(Watcher.judge(buttons: ["Always allow", "Continue", "Send"], stop: Config.stop) == .idle, "ordinary buttons mean idle")
 
+    let all = Config.standard.apps, ids = { (open: Set<String>, has: Set<String>) in Actor.row(all, open: open, installed: { has.contains($0.id) }).map(\.id) }
+    check(ids(["chatgpt", "skydive"], ["claude", "terminal"]) == ["claude", "chatgpt", "skydive", "terminal"], "shows closed apps in their usual place")
+    check(ids(["terminal"], ["skydive"]) == ["skydive", "terminal"], "a closed overlay can be opened too")
+    check(Set(all.flatMap(\.bundleIds)).count == all.flatMap(\.bundleIds).count, "no two apps share a process, so keys reach the right one")
+    check(Ear.judge(["Stop Skydive", "Speak to Skydive"], mic: false) == .off, "Skydive is open but does not listen")
+    check(Ear.judge(["Stop Skydive", "Unmute microphone"], mic: true) == .off, "muted is off, even if the microphone stays open")
+    check(Ear.judge(["Stop Skydive", "Mute microphone"], mic: false) == .on, "Skydive listens")
+    check(Ear.judge(["Stop Skydive", "Cancel voice connection"], mic: true) == .starting, "Skydive's voice is starting")
+    check(Ear.judge([], mic: false) == .hidden && Ear.judge(["Stop Skydive"], mic: true) == .on, "without a known button, the microphone decides")
+    if let sky = all.first(where: { $0.id == "skydive" }), let gpt = all.first(where: { $0.id == "chatgpt" }) {
+        check(Watcher.judge(buttons: ["Stop Skydive", "Speak to Skydive"], stop: Watcher.stops(sky)) == .idle, "an open Skydive is not always working")
+        check(Watcher.judge(buttons: ["Stop Skydive", "Allow"], stop: Watcher.stops(sky)) == .needs, "Skydive asks for an answer")
+        check(all.filter(Actor.ignoresNo).map(\.id) == ["skydive"], "No does nothing in Skydive, and still works everywhere else")
+        check(sky.actions["stop"]?.count == 1 && Match.best(sky.actions["stop"]?.first?.click ?? [], in: ["Speak to Skydive", "Stop Skydive"]) == 1, "Stop presses Skydive's own Stop button")
+        check(Watcher.judge(buttons: ["Stop"], stop: Watcher.stops(gpt)) == .working, "other apps still show work")
+    }
+    let every = Set(all.map(\.id))
+    check(ids([], every).count == 7 && ids(["vscode"], every).contains("vscode") && ids(every, every).count == all.count, "closed apps never push out open ones")
+
     check(Music.send != nil, "macOS media control is there")
     check(Volume.next(0.98, up: true) == 1 && Volume.next(0.02, up: false) == 0, "volume stays between 0 and 100")
     let mu = Music()
@@ -111,6 +130,32 @@ func selfTest() -> Bool {
     let pack = Package(info: .init(code: "c2", web: "w2"), app: part("app", 10_000), web: part("web", 5_000))
     check(pack.needed(code: "c1", web: "w2")?.kind == "app" && pack.needed(code: "c2", web: "w1")?.kind == "web" && pack.needed(code: "c2", web: "w2") == nil, "sends the smallest update")
     let shelf = UserDefaults(suiteName: "local.aikeys.self-test")!
+    var numbered = pack
+    numbered.info.version = 2
+    let behind = Updater(numbered, store: shelf)
+    behind.up(["code": "c1", "web": "w1", "version": 3])
+    check(behind.menu(over: "usb").action == nil && behind.menu(over: "usb").info != nil, "never puts an older version on the AI Thing")
+    behind.up(["code": "c1", "web": "w1", "version": 2])
+    check(behind.menu(over: "usb").action != nil, "the same number with other files is still an update")
+    let steps = SetupModel()
+    func at(_ n: Int, _ what: String) { check(steps.step == n, "setup: \(what), not step \(steps.step)") }
+    at(0, "starts with the cable")
+    steps.onUSB = true; at(1, "then looks for Nocturne")
+    steps.check = .noNocturne; at(1, "waits for Nocturne")
+    steps.check = .new; at(2, "then installs")
+    steps.installing = "Copying"; steps.onUSB = false; at(2, "stays while it installs, also when the Car Thing restarts")
+    steps.installing = nil; steps.onUSB = true; steps.problem = "x"; at(2, "stays when that failed")
+    steps.problem = ""; steps.check = .known; steps.installed = true; at(3, "then asks for access")
+    steps.past = true; at(3, "cannot skip what is needed")
+    steps.allowed = Allowed(access: true, bluetooth: true, dictation: false, apps: [], asksPerApp: true)
+    check(steps.left == 1 && steps.unfolded == .dictation, "setup: shows the one that is left")
+    steps.toldDictation = true; at(4, "then the charger; optional ones can wait")
+    steps.onUSB = false; steps.live = true; steps.overBluetooth = true; at(5, "ready over Bluetooth")
+    steps.onUSB = true; steps.check = .new; at(2, "another Car Thing is set up from the start")
+    check(Installer.result(0, "known\n", "", check: true) == .known && Installer.result(0, "new\n", "", check: true) == .new && Installer.result(12, "", "", check: false) == .full
+          && Installer.result(255, "", "a\nssh: lost\n", check: false) == .failed("ssh: lost"), "setup: reads the installer's answers")
+    let known = KnownMac.list(["macs": [["id": "a", "name": "Home", "last": 5, "used": false], ["id": "b", "name": "", "last": 0, "used": true]]]) ?? []
+    check(known.map(\.id) == ["b", "a"] && known[1].name == "Home" && known[0].last == nil, "lists the Mac in use first")
     let up = Updater(pack, store: shelf)
     var out: [Message] = []
     up.send = { out.append($0) }
@@ -140,6 +185,13 @@ func selfTest() -> Bool {
 
     check(!Lock.locked(["kCGSSessionOnConsoleKey": 1]) && Lock.locked(["kCGSSessionOnConsoleKey": 1, "CGSSessionScreenIsLocked": 1]), "tells a locked Mac apart")
     check(Lock.locked(["kCGSSessionOnConsoleKey": 0]) && Lock.locked(nil), "another user or no session counts as locked")
+    let player = Music()
+    player.take(Data(#"{"title":"Golden Hour","artist":"Band","len":0,"on":false,"app":"com.apple.finder"}"#.utf8))
+    check(player.message() == nil && player.message(stays: true)?["title"] as? String == "Golden Hour" && player.logo != nil, "a song paused long ago stays on a locked Mac, with the app's logo")
+    check(player.whenLocked(asleep: false, shows: true)?.song["icon"] as? String == player.logo?.key, "a locked Mac shows the song and the logo")
+    check(player.whenLocked(asleep: false, shows: false) == nil && player.whenLocked(asleep: true, shows: true) == nil, "no song leaves a locked Mac when that is turned off, or while it sleeps")
+    player.take(Data("{}".utf8))
+    check(player.message(stays: true) == nil && player.logo == nil, "nothing playing shows nothing")
     check(["music_play", "music_next", "music_prev", "music_up", "music_down"].allSatisfy(Lock.allows), "music and volume work while locked")
     check(!["audio", "audio_end", "yes", "no", "stop", "send"].contains(where: Lock.allows), "AI keys never work while locked")
     let tick = Lock.clock(Date(timeIntervalSince1970: 1000), zone: TimeZone(secondsFromGMT: -8 * 3600)!)

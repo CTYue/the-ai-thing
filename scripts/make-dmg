@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Packs the app from scripts/build into build/The-AiThing.dmg, to attach to a release on GitHub.
+#   SIGN_AS="Developer ID Application: …" NOTARY=profile scripts/make-dmg
+# signs it for other Macs and has Apple check it. Without these, macOS blocks the app until the user allows it.
+. "$(dirname "$0")/common.sh"
+cd "$ROOT"
+APP="build/The AiThing.app"; DMG=build/The-AiThing.dmg
+[ -f "$APP/Contents/Resources/setup/install-device" ] || { echo "Run scripts/build first." >&2; exit 1; }
+[ -z "$(find mac device scripts/install-device scripts/common.sh -newer "$APP/Contents/_CodeSignature/CodeResources" -type f | head -1)" ] ||
+  { echo "Something changed since the last build. Run scripts/build first." >&2; exit 1; }
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+mkdir "$T/disk"; cp -R "$APP" "$T/disk/"; ln -s /Applications "$T/disk/Applications"
+if [ -n "${SIGN_AS:-}" ]; then
+  codesign --force --options runtime --timestamp --sign "$SIGN_AS" "$T/disk/The AiThing.app/Contents/Frameworks/cover.dylib"
+  codesign --force --options runtime --timestamp --entitlements mac/release.entitlements --sign "$SIGN_AS" "$T/disk/The AiThing.app"
+fi
+codesign --verify --strict "$T/disk/The AiThing.app"
+hdiutil create -quiet -ov -volname "The AiThing" -srcfolder "$T/disk" -format UDZO "$DMG"
+if [ -n "${SIGN_AS:-}" ]; then
+  codesign --timestamp --sign "$SIGN_AS" "$DMG"
+  if [ -n "${NOTARY:-}" ]; then
+    xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY" --wait
+    xcrun stapler staple "$DMG"
+  fi
+fi
+hdiutil verify -quiet "$DMG"
+echo "Built $DMG ($(du -h "$DMG" | cut -f1 | tr -d ' '))"
+shasum -a 256 "$DMG"
+[ -n "${SIGN_AS:-}" ] || echo "Not signed for other Macs: whoever downloads it must allow it once under System Settings > Privacy & Security."

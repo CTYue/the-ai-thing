@@ -3,7 +3,7 @@ import Foundation
 
 /// The version of the Car Thing's program that came with this app.
 struct Package {
-    struct Info: Codable { var code: String, web: String }
+    struct Info: Codable { var code: String, web: String, version: Int? = nil }
     struct Part { var kind: String, data: Data, sha: String }
     var info: Info, app: Part, web: Part
 
@@ -35,6 +35,8 @@ final class Updater {
     private var part: Package.Part?
     private var next = 0, heard = Date(), damaged = 0
     private var known = false, connected = false
+    /// The Car Thing got its version from another Mac with a newer app. Never put an older one back.
+    private var newer = false
     var send: (Message) -> Void = { _ in }
     static let chunk = 1800, window = 4 * chunk
 
@@ -45,6 +47,8 @@ final class Updater {
         connected = true
         known = about != nil
         part = nil
+        newer = ((about?["version"] as? NSNumber)?.intValue ?? 0) > (package?.info.version ?? 0)
+        if newer { log("update: the AI Thing is newer than this app"); return finish() }
         guard let about, let p = package, let code = about["code"] as? String, let web = about["web"] as? String else { return }
         part = p.needed(code: code, web: web)
         guard let want = part else {
@@ -129,6 +133,7 @@ final class Updater {
         case .idle:
             guard connected, package != nil else { return (nil, nil) }
             guard known else { return ("To update the AI Thing, connect it by USB once", nil) }
+            if newer { return ("The AI Thing has a newer version. Update this app too", nil) }
             guard let p = part else { return (nil, nil) }
             let minutes = max(1, Int((Double(p.data.count) / 2000 / 60).rounded(.up)))
             return (nil, "Update the AI Thing (" + (link == "usb" ? "a few seconds)" : "about \(minutes) minute\(minutes == 1 ? "" : "s"))"))

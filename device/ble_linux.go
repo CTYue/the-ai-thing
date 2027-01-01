@@ -70,10 +70,16 @@ func (adv) Release() *dbus.Error { return nil }
 type bleServer struct {
 	mu   sync.Mutex
 	conn *dbus.Conn
-	mtu  int
-	join joiner
 	hub  *hub
-	link *link
+	macs map[dbus.ObjectPath]*bleMac
+}
+
+// bleMac is one Mac on the air. Everything sent reaches each of them, but only the right one can read it.
+type bleMac struct {
+	mtu   int
+	join  joiner
+	link  *link
+	heard time.Time
 }
 
 type rxChar struct{}
@@ -94,14 +100,50 @@ func (s *bleServer) took(m *dbus.Message) {
 	if !ok {
 		return
 	}
+	from, _ := opts["device"].Value().(dbus.ObjectPath)
+	c := s.macOn(from)
 	s.mu.Lock()
 	if n, ok := opts["mtu"].Value().(uint16); ok && n >= 23 {
-		s.mtu = int(n)
+		c.mtu = int(n)
 	}
-	f := s.join.add(v)
+	c.heard = time.Now()
+	f := c.join.add(v)
 	s.mu.Unlock()
 	if f != nil {
-		s.hub.receive(s.link, f)
+		s.hub.receive(c.link, f)
+	}
+}
+
+// macOn finds the Mac at this address. Macs change their address, so silent ones are dropped.
+// The hub calls notify with its lock held, so nothing here may call the hub while holding s.mu.
+func (s *bleServer) macOn(from dbus.ObjectPath) *bleMac {
+	s.mu.Lock()
+	c := s.macs[from]
+	s.mu.Unlock()
+	if c != nil {
+		return c
+	}
+	s.drop(time.Minute)
+	c = &bleMac{mtu: 23, heard: time.Now()}
+	c.link = s.hub.addLink("bt", func(f []byte) error { return s.notify(c, f) })
+	s.mu.Lock()
+	s.macs[from] = c
+	s.mu.Unlock()
+	return c
+}
+
+func (s *bleServer) drop(silent time.Duration) {
+	var old []*link
+	s.mu.Lock()
+	for p, c := range s.macs {
+		if time.Since(c.heard) >= silent {
+			old = append(old, c.link)
+			delete(s.macs, p)
+		}
+	}
+	s.mu.Unlock()
+	for _, l := range old {
+		s.hub.removeLink(l)
 	}
 }
 
@@ -110,13 +152,13 @@ type txChar struct{}
 func (txChar) StartNotify() *dbus.Error { return nil }
 func (txChar) StopNotify() *dbus.Error  { return nil }
 
-func (s *bleServer) notify(f []byte) error {
+func (s *bleServer) notify(c *bleMac, f []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.conn == nil {
 		return errors.New("bluetooth is down")
 	}
-	for _, p := range split(f, min(s.mtu-3, 180)) {
+	for _, p := range split(f, min(c.mtu-3, 180)) {
 		err := s.conn.Emit(txPath, ifProps+".PropertiesChanged", ifChar,
 			map[string]dbus.Variant{"Value": dbus.MakeVariant(p)}, []string{})
 		if err != nil {
@@ -169,8 +211,9 @@ func (s *bleServer) run(lost <-chan struct{}) error {
 	if err = register(); err != nil {
 		return err
 	}
+	s.drop(0)
 	s.mu.Lock()
-	s.conn, s.mtu, s.join = conn, 23, joiner{}
+	s.conn = conn
 	s.mu.Unlock()
 	defer func() { s.mu.Lock(); s.conn = nil; s.mu.Unlock() }()
 	log.Print("bluetooth: ready")
@@ -182,7 +225,8 @@ func (s *bleServer) run(lost <-chan struct{}) error {
 			}
 			return errors.New("bluetoothd restarted")
 		case <-lost:
-			// This controller can keep a stale advertisement after a link drops.
+			// This controller can keep a stale advertisement after a link drops, and may stop
+			// announcing once a Mac is connected, when another one still has to find it.
 			_ = hci.Call("org.bluez.LEAdvertisingManager1.UnregisterAdvertisement", 0, advPath).Err
 			if err := register(); err != nil {
 				return err
@@ -192,10 +236,9 @@ func (s *bleServer) run(lost <-chan struct{}) error {
 }
 
 func serveBLE(h *hub) {
-	s := &bleServer{hub: h, mtu: 23}
-	s.link = h.addLink("bt", s.notify)
+	s := &bleServer{hub: h, macs: map[dbus.ObjectPath]*bleMac{}}
 	lost := make(chan struct{}, 1)
-	h.onLost = func(n string) {
+	again := func(n string) {
 		if n == "bt" {
 			select {
 			case lost <- struct{}{}:
@@ -203,6 +246,9 @@ func serveBLE(h *hub) {
 			}
 		}
 	}
+	h.mu.Lock()
+	h.onLost, h.onLive = again, again
+	h.mu.Unlock()
 	for {
 		log.Printf("bluetooth: %v; retrying", s.run(lost))
 		time.Sleep(3 * time.Second)

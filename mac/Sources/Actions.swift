@@ -18,6 +18,7 @@ final class Actor {
     let space = HeldSpace()
 
     var looked = Date.distantPast, seen = false
+    var ear = (at: Date.distantPast, on: false)   // whether an overlay such as Skydive hears you
 
     // A written message goes only after a second No, and only if it has not changed since the first.
     var doomed: (app: String, text: String, until: Date)?
@@ -29,7 +30,7 @@ final class Actor {
     // Dictation belongs to the app it was started in, even if you switch away.
     var dictating: (app: AXUIElement, name: String, who: Set<pid_t>)?
 
-    private func running(_ a: AIApp) -> NSRunningApplication? {
+    func running(_ a: AIApp) -> NSRunningApplication? {
         a.bundleIds.lazy.flatMap { NSRunningApplication.runningApplications(withBundleIdentifier: $0) }.first
     }
 
@@ -50,13 +51,58 @@ final class Actor {
     /// The AI apps that are open, in the order the Car Thing shows them.
     func open() -> [(app: AIApp, process: NSRunningApplication)] { config.apps.compactMap { a in running(a).map { (a, $0) } } }
 
-    /// "auto" follows the front app. An app that has just closed is ignored.
-    func pick(_ id: String) {
-        if id == "auto" { locked = nil } else if open().contains(where: { $0.app.id == id }) { locked = id }
+    /// Where an app is on this Mac, if it is installed. Looked up again after half a minute.
+    private var places: [String: (url: URL?, at: Date)] = [:]
+    func place(_ a: AIApp) -> URL? {
+        if let p = places[a.id], Date().timeIntervalSince(p.at) < 30 { return p.url }
+        let u = a.bundleIds.lazy.compactMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }.first
+        places[a.id] = (u, Date())
+        return u
     }
 
-    /// Presses must not stay aimed at an app that is gone.
-    func forgetClosed() { if let l = locked, !open().contains(where: { $0.app.id == l }) { locked = nil } }
+    /// The row on the Car Thing: every open app, then closed ones while there is room, always in the same order.
+    static func row(_ apps: [AIApp], open: Set<String>, installed: (AIApp) -> Bool, room: Int = 7) -> [AIApp] {
+        var left = room - apps.filter { open.contains($0.id) }.count
+        return apps.filter { a in
+            if open.contains(a.id) { return true }
+            guard left > 0, installed(a) else { return false }
+            left -= 1
+            return true
+        }
+    }
+    func row() -> [(app: AIApp, process: NSRunningApplication?)] {
+        let now = Dictionary(open().map { ($0.app.id, $0.process) }, uniquingKeysWith: { a, _ in a })
+        return Self.row(config.apps, open: Set(now.keys), installed: { place($0) != nil }).map { ($0, now[$0.id]) }
+    }
+
+    /// The chosen app, if it is not open or still opening.
+    func closedTarget() -> AIApp? { target().flatMap { running($0) == nil ? $0 : nil } }
+
+    /// "auto" follows the front app. A closed app can be chosen too, because the tap opens it.
+    func pick(_ id: String) {
+        if id == "auto" { locked = nil } else if row().contains(where: { $0.app.id == id }) { locked = id }
+    }
+
+    /// Presses must not stay aimed at an app that has just quit. One chosen while it was closed stays chosen.
+    func quit(_ bundle: String?) {
+        if let bundle, let a = target(), a.id == locked, a.bundleIds.contains(bundle), running(a) == nil { locked = nil }
+    }
+
+    /// An app hidden in Edit Buttons cannot stay chosen.
+    func forgetHidden() { if let l = locked, !config.apps.contains(where: { $0.id == l }) { locked = nil } }
+
+    /// A tap on an icon opens that app, or brings it to the front with a window if it is open already.
+    /// `failed` gets the reason, on the main thread.
+    func show(_ id: String, failed: @escaping (String) -> Void) {
+        guard !dryRun, let a = row().first(where: { $0.app.id == id }), a.app.overlay != true || a.process == nil else { return }   // an open overlay is always in front
+        guard let url = a.process?.bundleURL ?? place(a.app) else { return failed("\(a.app.name) is not on this Mac") }
+        let name = a.app.name
+        NSWorkspace.shared.openApplication(at: url, configuration: .init()) { _, e in
+            guard let e else { return }
+            log("could not open \(name): \(e.localizedDescription)")
+            DispatchQueue.main.async { failed("Your Mac could not open \(name)") }
+        }
+    }
 
     func turn(_ dir: Int) {
         if dir == 0 { locked = nil; return }
@@ -65,10 +111,16 @@ final class Actor {
         locked = ids[(i + dir + ids.count) % ids.count]
     }
 
+    /// An overlay with nothing set for No, such as Skydive. You can give it something under Edit Buttons.
+    static func ignoresNo(_ a: AIApp) -> Bool { a.overlay == true && (a.actions["no"] ?? []).isEmpty }
+
     func perform(_ act: String) -> Outcome {
         if act == "audio_end" { return dryRun ? Outcome(ok: true, text: "Stopped listening") : stopAudio() }
+        let here = target()
+        if act == "no", let a = here, Self.ignoresNo(a) { return Outcome(ok: true, text: "No does nothing in \(a.name)") }
         // While you are talking, Stop ends the recording and nothing else. The next press stops the AI.
-        if act == "stop", !dryRun, space.isDown || recordingNow { return stopAudio() }
+        // In an overlay such as Skydive, Stop always stops the AI.
+        if act == "stop", here?.overlay != true, !dryRun, space.isDown || recordingNow { return stopAudio() }
         // No throws the recording away, unless this app is asking something: then it stops it and answers no.
         if act == "no", !dryRun, space.isDown || recordingNow {
             if let id = target()?.id, asking?().contains(id) == true {
@@ -78,8 +130,9 @@ final class Actor {
         }
         if act != "no" { doomed = nil }
         // Another app is asking: show its question first. Only the next Yes or No answers it.
-        if act == "yes" || act == "no", !dryRun, let id = asking?().sorted().first, !(asking?().contains(target()?.id ?? "") ?? false),
-           let a = open().first(where: { $0.app.id == id }) {
+        if act == "yes" || act == "no", !dryRun, !(asking?().contains(here?.id ?? "") ?? false),
+           let a = open().first(where: { o in asking?().contains(o.app.id) == true && !(act == "no" && Self.ignoresNo(o.app)) }) {
+            let id = a.app.id
             locked = id
             AX.wake(a.process.processIdentifier)
             a.process.activate()
@@ -95,7 +148,7 @@ final class Actor {
         }
         if dryRun { return Outcome(ok: true, text: "\(act) in \(app.name)") }
         guard AXIsProcessTrusted() else { return Outcome(ok: false, text: "Allow The AiThing in Accessibility settings on your Mac") }
-        guard let proc = running(app) else { return Outcome(ok: false, text: "\(app.name) is not open") }
+        guard let proc = running(app) else { return Outcome(ok: false, text: "\(app.name) is not open. Tap its icon to open it") }
         guard AX.allowed(proc.bundleIdentifier, ask: true) else {
             log("  \(app.name): macOS has not allowed The AiThing to control it, asking")
             return Outcome(ok: false, text: "Allow The AiThing to control \(app.name) on your Mac, then press again")
@@ -126,6 +179,7 @@ final class Actor {
             if act == "yes" || act == "no", Waiting.numbered(t), let o = answer(act, app, ax) { return o }
         }
         if app.overlay != true { waitUntilReadable(ax, proc.processIdentifier, app) }
+        if act == "audio", app.overlay == true, let names = app.actions[act]?.first?.click { return talk(names, app, proc) }
         for r in app.actions[act] ?? [] { if let o = run(r, app, ax) { return o } }
         return Outcome(ok: false, text: ["yes": "Nothing to approve in \(app.name)", "no": "Nothing to decline in \(app.name)",
                                          "stop": "Nothing to stop in \(app.name)", "send": "Nothing to send in \(app.name)"][act] ?? "Nothing to do in \(app.name)")

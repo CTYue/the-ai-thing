@@ -27,10 +27,15 @@ struct Icon {
 
     /// The app's own icon, on the same colour as the panel it sits in.
     static func app(_ a: NSRunningApplication) -> Icon? {
-        guard let id = a.bundleIdentifier else { return nil }
+        a.bundleIdentifier.flatMap { picture($0) { a.icon } }
+    }
+    /// The same for an app that is not open.
+    static func app(at u: URL) -> Icon? { picture(u.path) { NSWorkspace.shared.icon(forFile: u.path) } }
+
+    private static func picture(_ id: String, _ image: () -> NSImage?) -> Icon? {
         if let i = apps[id] { return i }
         var r = CGRect(x: 0, y: 0, width: 112, height: 112)
-        guard let image = a.icon?.cgImage(forProposedRect: &r, context: nil, hints: nil) else { return nil }
+        guard let image = image()?.cgImage(forProposedRect: &r, context: nil, hints: nil) else { return nil }
         let icon = make { $0.draw(image, in: CGRect(x: 0, y: 0, width: 112, height: 112)) }
         apps[id] = icon
         return icon

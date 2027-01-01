@@ -79,11 +79,11 @@ struct Config: Codable {
         chat("claude", "Claude", "com.anthropic.claudefordesktop"),
         chat("chatgpt", "ChatGPT", "com.openai.codex"),
         muse,
-        AIApp(id: "skydive", name: "Skydive", bundleIds: ["com.openai.codex"], overlay: true, actions: [
-            "audio": [Rule(keys: ["ctrl+space"], say: "Opened or hid Skydive")],
+        AIApp(id: "skydive", name: "Skydive", bundleIds: ["com.openai.sky.dive"], overlay: true, actions: [
+            "audio": [Rule(click: Ear.start)],
             "yes": [Rule(click: yes)],
-            "no": [Rule(click: ["Stop Skydive", "Cancel", "Stop"])],
-            "stop": [Rule(click: ["Stop Skydive", "Stop"]), Rule(keys: ["escape", "escape"], say: "Sent Esc twice")],
+            "no": [],   // does nothing on purpose: only Stop stops Skydive
+            "stop": [Rule(click: ["Stop Skydive", "Stop Skydive and Hide Composer", "Stop"])],
         ]),
         AIApp(id: "terminal", name: "Terminal", bundleIds: ["com.apple.Terminal", "com.googlecode.iterm2"], actions: [
             "audio": [Rule(when: claudeCode, voice: true), Rule(dictation: true)],

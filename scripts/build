@@ -27,6 +27,11 @@ mkdir -p "$APP/Contents/Resources"
 mkdir -p "$APP/Contents/Resources/device"
 build/the-ai-thing-mac -pack "$APP/Contents/Resources/device" build/the-ai-thing   # for updates over Bluetooth
 cp mac/nowplaying.js mac/icon/AppIcon.icns "$APP/Contents/Resources/"
+cp device/run device/kiosk-env "$APP/Contents/Resources/device/"   # and for the first install, from the setup window
+mkdir -p "$APP/Contents/Resources/setup" "$APP/Contents/Frameworks"
+# Apple's Perl loads this one, and it is an arm64e program.
+clang -arch arm64 -arch arm64e -mmacosx-version-min=15.0 -O2 -Wall -fobjc-arc -fvisibility=hidden -dynamiclib -framework Foundation mac/cover.m -o "$APP/Contents/Frameworks/cover.dylib"
+cp scripts/install-device scripts/common.sh "$APP/Contents/Resources/setup/"
 # A stable local signature, so macOS keeps the Accessibility permission across rebuilds.
 KC="$ROOT/.tools/signing.keychain-db"
 if [ ! -f "$KC" ]; then
@@ -44,5 +49,6 @@ if [ ! -f "$KC" ]; then
 fi
 security unlock-keychain -p "$(cat .tools/signing.pass)" "$KC"
 ID=$(openssl x509 -in .tools/signing.crt -noout -fingerprint -sha1 | sed 's/.*=//; s/://g')
+codesign --force --sign "$ID" --keychain "$KC" "$APP/Contents/Frameworks/cover.dylib"
 codesign --force --sign "$ID" --keychain "$KC" "$APP"
 echo "Built $APP and build/the-ai-thing"

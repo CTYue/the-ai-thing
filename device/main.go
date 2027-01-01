@@ -4,7 +4,6 @@ package main
 
 import (
 	"embed"
-	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -14,7 +13,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"sync/atomic"
 	"time"
 )
@@ -180,7 +178,7 @@ func main() {
 	flag.Parse()
 	embedded, _ := fs.Sub(web, "web")
 	if *about {
-		json.NewEncoder(os.Stdout).Encode(msg{"code": code, "web": webName(embedded)})
+		json.NewEncoder(os.Stdout).Encode(msg{"code": code, "web": webName(embedded), "version": version(embedded)})
 		return
 	}
 	if *packTo != "" {
@@ -204,15 +202,10 @@ func main() {
 		return
 	}
 
-	b, err := os.ReadFile(filepath.Join(*dir, "secret"))
-	if err != nil {
+	h := newHub(nil)
+	if err := h.macs.load(*dir); err != nil {
 		log.Fatal(err)
 	}
-	secret, err := hex.DecodeString(strings.TrimSpace(string(b)))
-	if err != nil || len(secret) != 32 {
-		log.Fatal("secret must be 64 hex characters")
-	}
-	h := newHub(secret)
 	h.loadIcons(filepath.Join(*dir, "icons"))
 	h.pics.open(filepath.Join(*dir, "pictures"))
 	h.up.open(*dir, embedded)
