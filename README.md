@@ -4,15 +4,64 @@
 
 Turns a Spotify Car Thing running [Nocturne](https://github.com/usenocturne/nocturne) 4.1 into a four-key control pad for AI apps on a Mac: **Audio, YES, NO, STOP**. It connects over USB or Bluetooth.
 
-## Where the idea came from
+[See the features](#what-it-looks-like) · [Get started](#get-started)
 
-I saw a picture of a small USB macro keyboard made for working with AI: a green check, a red cross, a microphone, one blank key and a knob. I liked the idea, but I didn't really like that keyboard.
+## Background
 
-<img src="docs/photos/idea.jpg" width="480" alt="A comic-style drawing of a black USB keyboard with a green check, a red cross, a microphone, a blank key and a knob">
+*The biggest leap in human-computer interaction since the mouse and keyboard.*
 
-*The kind of keyboard I mean. This picture was generated with Meta's AI.*
+According to me.
 
-Then I remembered the Car Thing I already had. It has a screen, a big dial and real buttons, and Spotify had stopped supporting it. So instead of buying another gadget, I gave the old one a new job.
+### A little inspiration.
+
+I've always believed that computer input devices should be simple.
+
+Really simple.
+
+<img src="docs/photos/hector-bell.jpg" width="49%" alt="Hector Salamanca with a single bell at his fingertips"> <img src="docs/photos/hector-agents.jpg" width="49%" alt="Hector with the two Salamanca cousins standing at his sides">
+
+**One button. Two agents.**
+
+No keyboard. No mouse. No complicated prompts.
+
+Just *ding.*
+
+And things get done.
+
+### So I built one.
+
+<img src="docs/photos/idea.jpg" width="480" alt="A concept sketch of a four-key USB macro keyboard with a dial">
+
+I figured four buttons and a dial would be more than enough.
+
+Perhaps even overengineered.
+
+### Meet The AI Thing.
+
+Spotify retired the Car Thing. So I gave it a desk job.
+
+<img src="docs/photos/apps.jpg" width="540" alt="The AI Thing on a real Spotify Car Thing, with four controls, a dial and ChatGPT selected">
+
+Four keys. One dial. A whole new way to work with AI.
+
+Speak your mind. Press to send. Say yes, say no, or make it stop.
+
+All at your fingertips.
+
+Keep an eye on your AI agents. Put on your favorite song.
+
+**AI works. You chill.**
+
+*Built with Vibe Coding.*
+
+[Explore on GitHub ↗](https://github.com/CTYue/the-ai-thing)
+
+<details>
+<summary>Image credits</summary>
+
+*Better Call Saul* stills via [The Natural Aristocrat](https://thenaturalaristocrat.com/2022/04/18/mark-margolis-hector-salamanca-bell-better-call-saul-season-6-recap/) and [IMDb](https://www.imdb.com/name/nm1616991/). The keyboard concept was generated with Meta's AI.
+
+</details>
 
 ## What it looks like
 
