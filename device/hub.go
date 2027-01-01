@@ -275,9 +275,10 @@ func (h *hub) snapshotLocked() msg {
 		if song, ok := m["media"].(map[string]any); ok {
 			c := msg{"age": time.Since(h.stateAt).Milliseconds()}
 			for k, v := range song {
-				if k != "art" || v == h.artKey {
-					c[k] = v
+				if k == "art" && v != h.artKey || k == "icon" && !h.hasIconLocked(v) {
+					continue // still on its way
 				}
+				c[k] = v
 			}
 			m["media"] = c
 		}

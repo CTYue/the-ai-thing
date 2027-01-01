@@ -239,6 +239,33 @@ html:not([data-look=light]) #locked{text-shadow:0 1px 6px rgba(0,0,0,.45)}
 #keys .k2,.locked.music #keys svg{display:none}
 .locked.music #keys .k2{display:block}
 .locked.music #keys #stop{opacity:.42}
+/* What plays fills the fourth key. */
+#now{display:none;position:absolute;left:0;top:0;z-index:1;width:178px;height:214px;border-radius:52px;overflow:hidden;background:linear-gradient(#77777a,#3a3a3c);color:#fff;text-align:center;text-shadow:0 1px 5px rgba(0,0,0,.75)}
+.locked.playing #now{display:block}
+.locked.playing #keys #stop{opacity:1}
+#now>*{position:absolute}
+#nowart{inset:0;width:100%;height:100%;object-fit:cover}
+#now::before{content:"";position:absolute;inset:0;z-index:1;border-radius:inherit;background:linear-gradient(transparent 32%,rgba(0,0,0,.82) 74%);box-shadow:inset 0 0 0 2px rgba(255,255,255,.4)}
+#nowlogo{z-index:2;right:17px;top:15px;width:46px;height:46px;clip-path:inset(9.5% round 20%)}
+#now.bare #nowlogo{right:41px;top:22px;width:96px;height:96px}
+#nowname,#nowby{z-index:2;left:15px;right:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#nowname{bottom:45px;font-size:21px;font-weight:600;letter-spacing:-.3px;line-height:1.25}
+#nowby{bottom:22px;left:16px;right:16px;font-size:17px;line-height:1.3;color:#ececf0}
+#nowart[hidden],#nowlogo[hidden]{display:none}
+[data-look=light] #now{width:100%;height:208px;border-radius:36px}
+/* A circle has no room for words, so they go under it. */
+[data-look=round] #now{width:100%;height:234px;border-radius:0;overflow:visible;background:none}
+[data-look=round] #now::before{inset:160px 4px 6px;border-radius:20px;background:rgba(0,0,0,.6);box-shadow:none}
+[data-look=round] #nowart{left:50%;top:0;width:152px;height:152px;margin-left:-76px;border-radius:50%}
+[data-look=round] #nowlogo{right:20px;top:106px;width:54px;height:54px}
+[data-look=round] #now.bare #nowlogo{right:50%;margin-right:-50px;top:26px;width:100px;height:100px}
+[data-look=round] #nowname{bottom:37px;left:14px;right:14px}
+[data-look=round] #nowby{bottom:13px;left:14px;right:14px}
+[data-look=lock] #now{width:100%;height:108px;border-radius:54px}
+[data-look=lock] #now::before{background:rgba(0,0,0,.5)}
+[data-look=lock] #nowlogo,[data-look=lock] #now.bare #nowlogo{right:50%;margin-right:-20px;top:7px;width:40px;height:40px}
+[data-look=lock] #nowname{bottom:32px;left:20px;right:20px;font-size:20px}
+[data-look=lock] #nowby{bottom:12px;left:26px;right:26px;font-size:16px}
 .locked.off button{opacity:1}
 .locked #keys b{opacity:0;transition:opacity .3s}
 .locked #keys .disc{transition:background-color .5s}
@@ -259,7 +286,7 @@ html:not([data-look=light]) #locked{text-shadow:0 1px 6px rgba(0,0,0,.45)}
 <button id="audio"><span><span class="disc"><svg class="k2" viewBox="0 0 24 24"><path class="solid" d="M12 5.2v13.6L3 12zM21 5.2v13.6L12 12z"/></svg><svg viewBox="0 0 24 24"><rect class="solid" x="8.6" y="2.2" width="6.8" height="12.2" rx="3.4"/><path stroke-width="1.8" d="M5.4 11.2a6.6 6.6 0 0 0 13.2 0M12 17.8v3.4M8.8 21.2h6.4"/></svg><u id=lamp><i style="--k:.4"></i><i style="--k:.7"></i><i style="--k:.89"></i><i style="--k:.6"></i><i style="--k:.35"></i></u></span><b id=talk>Audio</b></span></button>
 <button id="yes"><span><span class="disc"><svg class="k2" viewBox="0 0 24 24"><path class="solid" id="glyph2" d=""/></svg><svg viewBox="0 0 24 24"><path d="M4.6 12.8l5 5L19.4 6.6"/></svg></span><b>Yes</b></span></button>
 <button id="no"><span><span class="disc"><svg class="k2" viewBox="0 0 24 24"><path class="solid" d="M12 5.2v13.6L21 12zM3 5.2v13.6L12 12z"/></svg><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></span><b>No</b></span></button>
-<button id="stop"><span><span class="disc"><svg viewBox="0 0 24 24"><rect class="solid" x="5.4" y="5.4" width="13.2" height="13.2" rx="2.6"/></svg></span><b>Stop</b></span></button>
+<button id="stop"><span><span class="disc"><svg viewBox="0 0 24 24"><rect class="solid" x="5.4" y="5.4" width="13.2" height="13.2" rx="2.6"/></svg></span><b>Stop</b><span id="now"><img id="nowart" alt="" hidden><img id="nowlogo" alt="" hidden><span id="nowname"></span><span id="nowby"></span></span></span></button>
 </div>
 <div id="bar"><b></b><i></i></div>
 <div id="time"><span id="t0"></span><span id="t1"></span><div id="mid"><i></i><i></i><b id="note" role="status"></b></div></div>
@@ -319,7 +346,7 @@ function showWeather(m) {
   const t = /^(\S+°) (.*)$/.exec(sky = m.sky || sky);
   if (t) { const e = document.createElement("em"), w = document.createElement("span"); e.textContent = t[1]; w.textContent = t[2]; $("say").replaceChildren(e, w); }
 }
-// Your Mac is locked: your song and apps are hidden, and only music and volume work. It stays so while the Mac sleeps.
+// Your Mac is locked: your apps are hidden, and only music and volume work. It stays so while the Mac sleeps.
 let locked = null, openedAt = 0, stale = false;
 try { locked = JSON.parse(localStorage.getItem("locked")); } catch (e) { console.error(e); }
 function lock(m) {
@@ -403,6 +430,18 @@ function showMedia(m) {
   const url = media && media.art ? "/art/" + media.art : "", a = $("art");
   a.hidden = !url;
   if (url && a.dataset.k !== url) { a.dataset.k = url; a.src = url; }
+}
+// On a locked Mac what plays has the fourth key.
+function showPlaying(s) {
+  document.body.classList.toggle("playing", !!s);
+  if (!s) return;
+  for (const [id, u] of [["nowart", s.art && "/art/" + s.art], ["nowlogo", s.icon && "/icon/" + s.icon]]) {
+    const i = $(id);
+    i.hidden = !u;
+    if (u && i.dataset.k !== u) { i.dataset.k = u; i.src = u; }
+  }
+  $("now").classList.toggle("bare", !s.art);
+  put("nowname", s.title || ""); put("nowby", s.artist || "");
 }
 function turn(up) {
   volUntil = Date.now() + 1600;
@@ -588,6 +627,7 @@ src.onmessage = e => {
   if (linked || !locked) showWall(linked && m.wall || "");
   showSong(linked && m.music);
   document.body.classList.toggle("music", !!(linked && m.lock && m.music));
+  showPlaying(linked && m.lock && m.music && m.media);
   showBusy(linked ? (asks ? "needs" : m.busy || "") : "", m.app || m.name);
   const face = $("face");
   face.hidden = !(linked && m.icon);

@@ -172,6 +172,13 @@ func selfTest() -> Bool {
 
     check(!Lock.locked(["kCGSSessionOnConsoleKey": 1]) && Lock.locked(["kCGSSessionOnConsoleKey": 1, "CGSSessionScreenIsLocked": 1]), "tells a locked Mac apart")
     check(Lock.locked(["kCGSSessionOnConsoleKey": 0]) && Lock.locked(nil), "another user or no session counts as locked")
+    let player = Music()
+    player.take(Data(#"{"title":"Golden Hour","artist":"Band","len":0,"on":false,"app":"com.apple.finder"}"#.utf8))
+    check(player.message() == nil && player.message(stays: true)?["title"] as? String == "Golden Hour" && player.logo != nil, "a song paused long ago stays on a locked Mac, with the app's logo")
+    check(player.whenLocked(asleep: false, shows: true)?.song["icon"] as? String == player.logo?.key, "a locked Mac shows the song and the logo")
+    check(player.whenLocked(asleep: false, shows: false) == nil && player.whenLocked(asleep: true, shows: true) == nil, "no song leaves a locked Mac when that is turned off, or while it sleeps")
+    player.take(Data("{}".utf8))
+    check(player.message(stays: true) == nil && player.logo == nil, "nothing playing shows nothing")
     check(["music_play", "music_next", "music_prev", "music_up", "music_down"].allSatisfy(Lock.allows), "music and volume work while locked")
     check(!["audio", "audio_end", "yes", "no", "stop", "send"].contains(where: Lock.allows), "AI keys never work while locked")
     let tick = Lock.clock(Date(timeIntervalSince1970: 1000), zone: TimeZone(secondsFromGMT: -8 * 3600)!)

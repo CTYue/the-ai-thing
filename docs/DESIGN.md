@@ -34,6 +34,7 @@ New visual ideas are shown as an HTML page first, discussed, and built only afte
 | Over your own picture the glass is frosted | Chosen from three. Clear glass made words hard to read on busy photos |
 | Windows open by opening the running app again (`comeForward`) | macOS refuses `activate` from an app that has been in the background, and its windows then ignore clicks |
 | Locked Mac: grey glass keys without names, and only time, date and weather | The user picked "Grey glass", the closest to the normal look, and asked for no key names, and for AM or PM even when the Mac shows 24 hours. Nothing private shows |
+| Locked Mac: key 4 shows what plays | The user asked for the name and logo, and chose "Cover fills the key" from three designs. So the song is no longer private while locked. The key does nothing when pressed. In Circles the words sit under the circle. Nothing shows while the Mac sleeps. **Show What's Playing When Locked** in the menu turns it off; then the Mac does not send the song at all |
 | Locked Mac: keys 1 to 3 are previous, play and next | The user wants music control while locked and chose the real keys from three designs. The AI keys stay refused by the Mac. For one second after unlocking all presses are dropped, so a pause cannot become a Yes |
 | Your own wallpaper is only in memory | The user asked that it does not persist. Removing it, or quitting the Mac app, brings the weather back |
 | Sign pictures are not kept | The user wants to choose one each time. Both sides delete a picture when its sign ends |
@@ -79,6 +80,7 @@ Mac app (Swift)  <-- USB or Bluetooth, encrypted -->  the-ai-thing (Go)  <-- HTT
 | `mac/Sources/Accessibility.swift`, `Keys.swift` | Reading and clicking in other apps, and typing |
 | `mac/Sources/Inspect.swift` | `--inspect`: what The Ai Thing can see in each app |
 | `mac/Sources/Update.swift`, `device/update.go`, `device/run` | Updates without a cable |
+| `mac/cover.m` | Gets a cover that the player gives only when asked, such as Spotify. macOS answers only its own tools, so Apple's Perl loads this library. Without it you get the player's logo |
 | `mac/Sources/Lock.swift` | Whether the Mac is locked, and its clock |
 | `mac/Sources/Watcher.swift` | Working or waiting for an answer |
 | `mac/Sources/Music.swift`, `mac/nowplaying.js` | What is playing, media commands, volume |
@@ -91,7 +93,7 @@ Each message is JSON sealed with AES-256-GCM, at most 8 KB. USB is preferred whe
 - The hello does not say which Mac it is, so the device tries every key it has on the first sealed message. The key's id is the start of its SHA-256.
 - The first `ping` carries the Mac's name and time (`mac`, `now`). A Mac that is not in use gets `pong` with `inuse`, the name of the one that is, and then disconnects. `use` takes over, `forget` removes another Mac, and `macs` is the list.
 - Mac to device: `state` (with `sign` while one is up), `icon` (one picture), `pic` (a photo for a sign, in parts, held in `pictures/` only while its sign is up), `wall` (your own wallpaper, in parts, held only in memory while the state names it), `art` (a cover in parts of 5,000 bytes), `result` (answer to a press).
-- While the Mac is locked or asleep, `state` has `lock` (`at`, local time in milliseconds) and leaves out the song, apps and names. It keeps `music` (playing, paused or nothing) and `vol`. The page counts on from `at`, and stays locked without a link until a state comes without `lock`. The Mac also refuses every press while it is locked, except `music_` ones.
+- While the Mac is locked or asleep, `state` has `lock` (`at`, local time in milliseconds) and leaves out apps and names. It keeps `music` (playing, paused or nothing), `vol` and, while awake, `media` with the player's logo as `icon`. The page counts on from `at`, and stays locked without a link until a state comes without `lock`. The Mac also refuses every press while it is locked, except `music_` ones.
 - Device to Mac: `press` with an action, `unsign` with the number of the sign that was touched, `target` with a direction or an app id.
 - The page reads `/events` and posts to `/do/{action}` and `/pick/{app}`. The device announces a picture only once it has arrived.
 

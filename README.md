@@ -242,13 +242,13 @@ For a picture that stays, `scripts/set-wallpaper photo.jpg` puts one on the Car 
 
 ## When your Mac is locked
 
-When your Mac is locked or asleep, the keys turn grey and lose their names, and the panel shows only the time, the date and the weather. Your song's name, your apps and "Answer me" are hidden, and nobody can answer an AI or talk to it. Unlock your Mac and everything comes back.
+When your Mac is locked or asleep, the keys turn grey and lose their names, and the panel shows only the time, the date and the weather. Your apps and "Answer me" are hidden, and nobody can answer an AI or talk to it. Unlock your Mac and everything comes back.
 
 | Locked | Locked, with music |
 |---|---|
-| ![Grey keys without names, and a panel with the time, the date and the weather](docs/screenshots/locked.jpg) | ![The first three grey keys show previous, pause and next; the fourth is faded](docs/screenshots/locked-music.jpg) |
+| ![Grey keys without names, and a panel with the time, the date and the weather](docs/screenshots/locked.jpg) | ![The first three grey keys show previous, pause and next; the fourth shows the cover, song and artist](docs/screenshots/locked-music.jpg) |
 
-Music still works while your Mac is locked:
+Music still works while your Mac is locked. The fourth key shows what is playing: its cover, name and artist, and the logo of the app that plays it. **Anyone near it can read this**, also the title of a video in your browser. To keep it private, click The AiThing icon in the Mac menu bar and turn off **Show What's Playing When Locked**. The music keys still work.
 
 | On The Ai Thing | What it does while locked |
 |---|---|

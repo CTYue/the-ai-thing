@@ -11,6 +11,7 @@ APP="build/The AiThing.app"; DMG=build/The-AiThing.dmg
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 mkdir "$T/disk"; cp -R "$APP" "$T/disk/"; ln -s /Applications "$T/disk/Applications"
 if [ -n "${SIGN_AS:-}" ]; then
+  codesign --force --options runtime --timestamp --sign "$SIGN_AS" "$T/disk/The AiThing.app/Contents/Frameworks/cover.dylib"
   codesign --force --options runtime --timestamp --entitlements mac/release.entitlements --sign "$SIGN_AS" "$T/disk/The AiThing.app"
 fi
 codesign --verify --strict "$T/disk/The AiThing.app"

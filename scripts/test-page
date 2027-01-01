@@ -63,6 +63,9 @@ await step("locked: every key, the dial, Back and the media keys",async()=>{K("k
 await step("locked: dial both ways",async()=>{Wh(1);await W(70);Wh(-1)});
 const mu={...lk,music:"playing",vol:40};
 await step("locked with music: every key",async()=>{St(mu);for(const k of ["1","2","3","4"]){K("keydown",k);await W(80);K("keyup",k)}});
+const Pl=()=>{const s=getComputedStyle($("now")).display;out.push("   fourth key: "+(s==="none"?"empty":$("nowname").textContent+", "+$("nowby").textContent+($("nowart").hidden?", no cover":", cover")+($("nowlogo").hidden?", no logo":", logo")))},song={title:"Golden Hour",artist:"Band",on:true};
+await step("locked, fourth key shows what plays and does nothing",async()=>{Pl();St({...mu,media:{...song,art:"a1",icon:"b2"}});Pl();K("keydown","4");K("keyup","4");$("stop").click();St({...mu,media:{...song,title:"<b>Next</b>"}});Pl()});
+await step("locked, what plays goes away when asleep, unlocked or stopped",async()=>{gone();Pl();St({...mu,media:song});St({media:song,music:"playing"});Pl();St(lk);Pl();St(mu)});
 await step("locked with music: dial press, hold and turn",async()=>{K("keydown","Enter");await W(900);K("keydown","Enter",{repeat:true});K("keyup","Enter");Wh(1);out.push("   "+$("t0").textContent+" "+getComputedStyle($("t0")).visibility+", names "+getComputedStyle($("t1")).visibility)});
 await step("locked with music: touch every key",async()=>{for(const k of ["audio","yes","no","stop"]){for(const t of ["pointerdown","pointerup"])$(k).dispatchEvent(new PointerEvent(t,{bubbles:true}));$(k).click()}});
 await step("locked with music: Back, swipe and hidden buttons",async()=>{const was=page;K("keydown","Escape");await W(900);K("keyup","Escape");$("face").click();$("apps").click();out.push("   side "+(page===was?"unchanged":"CHANGED"))});

@@ -283,12 +283,14 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let sign = signs.now
         if let sign { m["sign"] = sign.message.merging(["style": signs.style]) { a, _ in a } }
         if locked {
-            // No song, app or name leaves the Mac now, only whether something plays. The questions stay for the dot on a sign.
-            m["media"] = nil
+            // What plays is shown on the fourth key, unless you turned that off. No AI app or name leaves the Mac. The questions stay for the dot on a sign.
+            let playing = music.whenLocked(asleep: asleep)
+            m["media"] = playing?.song
             m["name"] = "Mac locked"; m["listening"] = false; m["busy"] = ""
             m["asks"] = watcher.asking.isEmpty ? [] : ["locked"]
             m["lock"] = Lock.clock()
             l.send(m)
+            if let playing { sendArt(l); if let i = playing.logo { sendIcon(i, l) } }
             return sendOwnPictures(sign, l)
         }
         let app = actor.target()
@@ -319,11 +321,14 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         l.send(m)
         sendArt(l)
-        for i in pictures.compactMap({ $0 }) where sentIcons.insert(i.key).inserted {
-            l.send(["t": "icon", "key": i.key, "jpg": i.jpeg.base64EncodedString()])
-            log("sent a picture (\(i.jpeg.count) bytes)")
-        }
+        for i in pictures.compactMap({ $0 }) { sendIcon(i, l) }
         sendOwnPictures(sign, l)
+    }
+
+    private func sendIcon(_ i: Icon, _ l: Link) {
+        guard sentIcons.insert(i.key).inserted else { return }
+        l.send(["t": "icon", "key": i.key, "jpg": i.jpeg.base64EncodedString()])
+        log("sent a picture (\(i.jpeg.count) bytes)")
     }
 
     /// The picture of the sign that is up, and your wallpaper.
@@ -343,7 +348,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func sendArt(_ l: Link) {
-        guard let a = music.art, sentArt != a.key, music.message() != nil else { return }
+        guard let a = music.art, sentArt != a.key, music.message(stays: locked) != nil else { return }
         sentArt = a.key
         sendParts("art", a.key, a.jpeg, l)
     }
@@ -467,6 +472,8 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         sendState()
     }
 
+    @objc private func songWhenLocked() { Music.showsLocked.toggle(); sendState() }
+
     private func refresh() {
         let on = active != nil
         let i = NSImage(systemSymbolName: on ? "keyboard.fill" : "keyboard", accessibilityDescription: on ? "The AiThing connected" : "The AiThing not connected")
@@ -504,6 +511,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(withTitle: "Screen Design", action: nil, keyEquivalent: "").submenu = designs
         menu.addItem(withTitle: "Wallpaper", action: nil, keyEquivalent: "").submenu = wallMenu()
         menu.addItem(withTitle: "Show a Sign", action: nil, keyEquivalent: "").submenu = signMenu()
+        add("Show What's Playing When Locked", #selector(songWhenLocked), on: Music.showsLocked)
         add("Edit Buttons…", #selector(edit))
         add("Set Up an AI Thing…", #selector(openSetup))
         if !macs.model.macs.isEmpty { add("Connected Computers…", #selector(showMacs)) }

@@ -10,7 +10,7 @@ final class Music {
     static let send: Send? = dlopen("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote", RTLD_NOW)
         .flatMap { dlsym($0, "MRMediaRemoteSendCommand") }.map { unsafeBitCast($0, to: Send.self) }
 
-    struct Playing: Decodable, Equatable { var title: String?, artist: String?, len: Double?, on: Bool?, pos: Double?, art: String?, error: String? }
+    struct Playing: Decodable, Equatable { var title: String?, artist: String?, len: Double?, on: Bool?, pos: Double?, art: String?, app: String?, ask: String?, error: String? }
     private(set) var now = Playing()
     private(set) var art: Icon?
     private var at = Date(), pausedSince = Date.distantPast, reader: Process?, rest = Data()
@@ -51,7 +51,11 @@ final class Music {
         let was = now.on == true
         now = p
         at = Date()
-        if let a = p.art { art = Data(base64Encoded: a).flatMap(Icon.cover); now.art = nil }
+        if let a = p.art {
+            art = Data(base64Encoded: a).flatMap(Icon.cover); now.art = nil
+            round += 1
+            if art == nil, p.ask?.isEmpty == false { askForCover(round, tries: 2) }
+        }
         if p.title == nil { art = nil }
         if was, p.on != true {
             pausedSince = Date()
@@ -62,13 +66,51 @@ final class Music {
 
     var state: String { now.title == nil ? "" : now.on == true ? "playing" : "paused" }
 
-    func message() -> Message? {
-        guard let t = now.title, now.on == true || Date().timeIntervalSince(pausedSince) < Self.linger else { return nil }
+    private var round = 0
+    /// There is a cover, but the app gives it only when asked. See mac/cover.m.
+    private func askForCover(_ n: Int, tries: Int) {
+        guard let lib = Bundle.main.privateFrameworksURL?.appendingPathComponent("cover.dylib").path else { return }
+        DispatchQueue.global().async { [weak self] in
+            let p = Process(), out = Pipe()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
+            p.arguments = ["-e", "alarm 6; require DynaLoader; my $l = DynaLoader::dl_load_file($ARGV[0], 0) or exit 1; my $s = DynaLoader::dl_find_symbol($l, 'aithing_cover') or exit 1; DynaLoader::dl_install_xsub('main::cover', $s); cover();", lib]
+            p.standardOutput = out; p.standardError = FileHandle.nullDevice
+            guard (try? p.run()) != nil else { return }
+            let d = out.fileHandleForReading.readDataToEndOfFile()
+            p.waitUntilExit()
+            if p.terminationStatus != 0 { log("music: the cover helper ended with \(p.terminationStatus)") }
+            DispatchQueue.main.async {
+                guard let self, self.round == n else { return }   // another song by now
+                if let c = Icon.cover(d) { self.art = c; self.onChange?() }
+                else if tries > 1 { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { if self.round == n { self.askForCover(n, tries: tries - 1) } } }
+            }
+        }
+    }
+
+    /// The logo of the app that plays.
+    var logo: Icon? { now.app.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }.flatMap(Icon.app(at:)) }
+
+    /// `stays` also gives a song that was paused long ago.
+    func message(stays: Bool = false) -> Message? {
+        guard let t = now.title, stays || now.on == true || Date().timeIntervalSince(pausedSince) < Self.linger else { return nil }
         let len = now.len ?? 0, pos = (now.pos ?? 0) + (now.on == true ? Date().timeIntervalSince(at) : 0)
         var m: Message = ["title": String(t.prefix(90)), "artist": String((now.artist ?? "").prefix(60)), "on": now.on == true]
         if len.isFinite, len > 0 { m["len"] = Int(len * 1000); m["pos"] = Int(min(pos, len) * 1000) }   // live streams have no length
         if let art { m["art"] = art.key }
         return m
+    }
+
+    /// Show What's Playing When Locked, in the menu. On until you turn it off.
+    static var showsLocked: Bool {
+        get { UserDefaults.standard.object(forKey: "songWhenLocked") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "songWhenLocked") }
+    }
+    /// What the fourth key shows on a locked Mac, and the logo of the app that plays it.
+    func whenLocked(asleep: Bool, shows: Bool = showsLocked) -> (song: Message, logo: Icon?)? {
+        guard shows, !asleep, var m = message(stays: true) else { return nil }
+        let logo = logo
+        if let logo { m["icon"] = logo.key }
+        return (m, logo)
     }
 
     func perform(_ act: String) -> Outcome {

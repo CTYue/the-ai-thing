@@ -436,6 +436,25 @@ func (f *fake) heard() (all []msg) {
 	return
 }
 
+func TestSongWaitsForItsPictures(t *testing.T) {
+	secret := bytes.Repeat([]byte{7}, 32)
+	h := newHub(secret)
+	var got [][]byte
+	l := h.addLink("usb", func(f []byte) error { got = append(got, f); return nil })
+	hi := hello()
+	h.receive(l, hi)
+	h.receive(l, client(secret, hi, got[0]).seal([]byte(`{"t":"state","media":{"title":"Golden Hour","icon":"aa11","art":"bb22"}}`)))
+	song := func() msg { return h.snapshotLocked()["media"].(msg) }
+	if s := song(); s["title"] != "Golden Hour" || s["icon"] != nil || s["art"] != nil {
+		t.Fatalf("shows pictures that are not here: %v", s)
+	}
+	h.keepIconLocked("aa11", []byte("logo"))
+	h.art, h.artKey = []byte("cover"), "bb22"
+	if s := song(); s["icon"] != "aa11" || s["art"] != "bb22" {
+		t.Fatalf("pictures are missing: %v", s)
+	}
+}
+
 func TestOneMacAtATime(t *testing.T) {
 	dir := t.TempDir()
 	home, office := &fake{key: bytes.Repeat([]byte{1}, 32), name: "Home"}, &fake{key: bytes.Repeat([]byte{2}, 32), name: "Office"}
