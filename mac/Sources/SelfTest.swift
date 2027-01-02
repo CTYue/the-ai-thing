@@ -57,6 +57,12 @@ func selfTest() -> Bool {
         check(sky.actions["stop"]?.count == 1 && Match.best(sky.actions["stop"]?.first?.click ?? [], in: ["Speak to Skydive", "Stop Skydive"]) == 1, "Stop presses Skydive's own Stop button")
         check(Watcher.judge(buttons: ["Stop"], stop: Watcher.stops(gpt)) == .working, "other apps still show work")
     }
+    if let gpt = all.first(where: { $0.id == "chatgpt" }), let rules = gpt.actions["no"] {
+        func clicks(_ b: [String]) -> Int? { Match.best(Actor.whileWriting(rules, buttons: b).first?.click ?? [], in: b) }
+        check(clicks(["Skip", "Stop"]) == nil && clicks(["Cancel"]) == nil, "with a message in the box, No deletes it and leaves Skip alone")
+        check(clicks(["Skip", "Deny", "Allow once"]) == 1 && clicks(["Cancel", "Allow"]) == 0 && clicks(["Yes", "No"]) == 1, "a real request still gets its No")
+        check(Actor.whileWriting(rules, buttons: ["Skip"]).contains { $0.reply == "No" }, "No goes on to the message")
+    }
     let every = Set(all.map(\.id))
     check(ids([], every).count == 7 && ids(["vscode"], every).contains("vscode") && ids(every, every).count == all.count, "closed apps never push out open ones")
 

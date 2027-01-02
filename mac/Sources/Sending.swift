@@ -78,7 +78,7 @@ extension Actor {
             let was = Waiting.draft(now) ?? ""
             if word == "no", doomed(app, was) {
                 return clearBox { let t = read(); return Waiting.choosing(t) ? nil : Waiting.draft(t) }
-                    ? Outcome(ok: true, text: "Deleted your message") : Outcome(ok: false, text: "\(app.name) did not delete all of your message")
+                    ? emptied("Deleted your message") : Outcome(ok: false, text: "\(app.name) did not delete all of your message")
             }
             Keys.type(word)
             let end = Date().addingTimeInterval(1.5)

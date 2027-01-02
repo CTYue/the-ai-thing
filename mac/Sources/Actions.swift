@@ -22,6 +22,7 @@ final class Actor {
 
     // A written message goes only after a second No, and only if it has not changed since the first.
     var doomed: (app: String, text: String, until: Date)?
+    var emptiedAt = Date.distantPast
 
     /// Where the recording's words are going, and what was there before.
     struct Take { var pid: pid_t, was: String, terminal: Bool, box: AXUIElement? }
@@ -129,6 +130,7 @@ final class Actor {
             } else { return discard() }
         }
         if act != "no" { doomed = nil }
+        if act == "no", justEmptied, !(asking?().contains(here?.id ?? "") ?? false) { return Outcome(ok: true, text: "Already deleted") }
         // Another app is asking: show its question first. Only the next Yes or No answers it.
         if act == "yes" || act == "no", !dryRun, !(asking?().contains(here?.id ?? "") ?? false),
            let a = open().first(where: { o in asking?().contains(o.app.id) == true && !(act == "no" && Self.ignoresNo(o.app)) }) {
@@ -180,7 +182,7 @@ final class Actor {
         }
         if app.overlay != true { waitUntilReadable(ax, proc.processIdentifier, app) }
         if act == "audio", app.overlay == true, let names = app.actions[act]?.first?.click { return talk(names, app, proc) }
-        for r in app.actions[act] ?? [] { if let o = run(r, app, ax) { return o } }
+        for r in act == "no" ? noRules(app, ax) : app.actions[act] ?? [] { if let o = run(r, app, ax) { return o } }
         return Outcome(ok: false, text: ["yes": "Nothing to approve in \(app.name)", "no": "Nothing to decline in \(app.name)",
                                          "stop": "Nothing to stop in \(app.name)", "send": "Nothing to send in \(app.name)"][act] ?? "Nothing to do in \(app.name)")
     }
@@ -232,9 +234,7 @@ final class Actor {
                     let text = AX.draft(box)
                     guard doomed(app, text) else { return doom(app, text) }
                     guard hasCursor(box, ax) else { return Outcome(ok: false, text: "Click in the message box, then press No twice") }
-                    _ = Keys.send(["cmd+a", "delete"])
-                    let gone = Mic.wait(1) { AX.draft(box).isEmpty }
-                    return Outcome(ok: gone, text: gone ? "Deleted your message" : "\(app.name) did not delete your message")
+                    return self.empty(box, ax) ? emptied("Deleted your message") : Outcome(ok: false, text: "\(app.name) did not delete your message")
                 }
                 Keys.type(word)
                 return submit(box, window, app) ? Outcome(ok: true, text: "Replied “\(word)” in \(app.name)")

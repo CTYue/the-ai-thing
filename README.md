@@ -219,7 +219,7 @@ If your Macs have different versions, the older one never puts its version on th
 - **Dial quick press** clicks the app's Send button, or presses Return, and says "Sent" only once the box has emptied. It never approves anything. It does nothing in code editors or Skydive.
 - **NO** clicks Deny or similar, or replies "No". It does nothing in Skydive, where only Stop stops it. In a terminal it works like YES and sends "no". It also deletes:
   - **While you are recording,** it stops and throws away what you just said. Text you had before stays.
-  - **With a message in the box,** press it twice within 5 seconds to delete the message.
+  - **With a message in the box,** press it twice within 5 seconds to delete the message. Then No leaves buttons such as Skip alone, unless the app is asking for permission.
 - **STOP** ends the recording if Audio is listening, and keeps your words. Otherwise it clicks Stop, or sends Esc. In a terminal it sends Esc to Claude Code, or Ctrl+C to an ordinary command. In Skydive it always clicks Stop Skydive, even while Skydive is listening.
 
 YES never clicks "Always allow" or "Allow for this session". It only looks in the front window, except for Skydive, which floats above other apps. In code editors, keys only click buttons and never type.
