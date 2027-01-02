@@ -4,7 +4,11 @@
 
 Turns a Spotify Car Thing running [Nocturne](https://github.com/usenocturne/nocturne) 4.1 into a four-key control pad for AI apps on a Mac: **Audio, YES, NO, STOP**. It connects over USB or Bluetooth.
 
-[See the features](#what-it-looks-like) · [Get started](#get-started)
+<a href="https://github.com/CTYue/the-ai-thing/releases/latest/download/The-AiThing.dmg"><img src="docs/download.svg" width="300" alt="Download for Mac"></a>
+
+For Macs with Apple silicon and macOS 15 or later. Read [how to install it](#get-started) first: the Car Thing needs Nocturne, and macOS blocks the app the first time.
+
+[See the features](#what-it-looks-like) · [All versions](https://github.com/CTYue/the-ai-thing/releases)
 
 ## Background
 
@@ -116,7 +120,9 @@ When it is done, the Car Thing shows Nocturne's own screen. You do not need Noct
 
 ### 2. Download the app
 
-1. Download **The-AiThing.dmg** from the [latest release](https://github.com/CTYue/the-ai-thing/releases/latest).
+<a href="https://github.com/CTYue/the-ai-thing/releases/latest/download/The-AiThing.dmg"><img src="docs/download.svg" width="240" alt="Download for Mac"></a>
+
+1. Click the button to download **The-AiThing.dmg**, or get it from the [latest release](https://github.com/CTYue/the-ai-thing/releases/latest).
 2. Open it and drag **The AiThing** onto **Applications**.
 3. Open The AiThing from your Applications folder.
 
